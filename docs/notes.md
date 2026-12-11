@@ -9,3 +9,4 @@ Small facts about the lake.
 - The water starts at row 184.
 - The light blends between night, dawn, day and sunset.
 - The dock lantern goes out in the morning and comes on around sunset.
+- Clicking the moon swaps day and night.
