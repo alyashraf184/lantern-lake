@@ -7,3 +7,4 @@ Small facts about the lake.
 - The picture is drawn about 30 times a second.
 - It slows down when the computer asks for reduced motion.
 - The water starts at row 184.
+- The light blends between night, dawn, day and sunset.
