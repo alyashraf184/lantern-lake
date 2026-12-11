@@ -6,3 +6,4 @@ Small facts about the lake.
 - The camera shows 352 by 198 of those pixels.
 - The picture is drawn about 30 times a second.
 - It slows down when the computer asks for reduced motion.
+- The water starts at row 184.
