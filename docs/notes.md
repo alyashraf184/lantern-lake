@@ -12,3 +12,4 @@ Small facts about the lake.
 - Clicking the moon swaps day and night.
 - Clicking the cabin door moves him on to his next pose.
 - The cat picks its own place for each pose.
+- The cat waits on the porch while it rains.
