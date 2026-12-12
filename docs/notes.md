@@ -11,3 +11,4 @@ Small facts about the lake.
 - The dock lantern goes out in the morning and comes on around sunset.
 - Clicking the moon swaps day and night.
 - Clicking the cabin door moves him on to his next pose.
+- The cat picks its own place for each pose.
