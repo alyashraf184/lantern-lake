@@ -10,3 +10,4 @@ Small facts about the lake.
 - The light blends between night, dawn, day and sunset.
 - The dock lantern goes out in the morning and comes on around sunset.
 - Clicking the moon swaps day and night.
+- Clicking the cabin door moves him on to his next pose.
