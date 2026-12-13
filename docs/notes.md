@@ -15,3 +15,4 @@ Small facts about the lake.
 - The cat waits on the porch while it rains.
 - The boat only goes out in dry weather.
 - Clicking him in the boat brings up glowing fish.
+- Clicking him while he plays the guitar makes fish jump.
