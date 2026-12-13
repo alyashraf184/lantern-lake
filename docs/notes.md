@@ -20,3 +20,4 @@ Small facts about the lake.
 - By day the telescope brings a hot-air balloon.
 - The marshmallow catches fire, and he blows it out.
 - He paints the lake as it looks at that moment.
+- The northern lights come on about one night in six.
