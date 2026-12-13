@@ -18,3 +18,4 @@ Small facts about the lake.
 - Clicking him while he plays the guitar makes fish jump.
 - At night the telescope shows a constellation.
 - By day the telescope brings a hot-air balloon.
+- The marshmallow catches fire, and he blows it out.
