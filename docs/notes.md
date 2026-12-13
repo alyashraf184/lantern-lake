@@ -22,3 +22,4 @@ Small facts about the lake.
 - He paints the lake as it looks at that moment.
 - The northern lights come on about one night in six.
 - The weather is random, and nothing is looked up online.
+- Clicking the lantern starts the study timer.
