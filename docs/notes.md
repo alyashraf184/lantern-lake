@@ -13,3 +13,4 @@ Small facts about the lake.
 - Clicking the cabin door moves him on to his next pose.
 - The cat picks its own place for each pose.
 - The cat waits on the porch while it rains.
+- The boat only goes out in dry weather.
