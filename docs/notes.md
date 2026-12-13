@@ -21,3 +21,4 @@ Small facts about the lake.
 - The marshmallow catches fire, and he blows it out.
 - He paints the lake as it looks at that moment.
 - The northern lights come on about one night in six.
+- The weather is random, and nothing is looked up online.
