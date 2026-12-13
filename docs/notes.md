@@ -23,3 +23,4 @@ Small facts about the lake.
 - The northern lights come on about one night in six.
 - The weather is random, and nothing is looked up online.
 - Clicking the lantern starts the study timer.
+- Music makes the cat's tail keep time.
