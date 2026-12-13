@@ -17,3 +17,4 @@ Small facts about the lake.
 - Clicking him in the boat brings up glowing fish.
 - Clicking him while he plays the guitar makes fish jump.
 - At night the telescope shows a constellation.
+- By day the telescope brings a hot-air balloon.
