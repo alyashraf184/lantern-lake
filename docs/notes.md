@@ -24,3 +24,4 @@ Small facts about the lake.
 - The weather is random, and nothing is looked up online.
 - Clicking the lantern starts the study timer.
 - Music makes the cat's tail keep time.
+- Deer come to drink on the far shore.
