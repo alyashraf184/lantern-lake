@@ -3297,6 +3297,7 @@ function drawGuestAside(ctx, time, pose, act, t) {
 const catArt = (() => {
   const palette = {
     o: '#2d2b3a', G: '#c5c6d0', g: '#a0a1b3', L: '#dddee5', W: '#f2f1f2', p: '#e0a0a4', d: '#55536a',
+    b: '#1d4f9e', B: '#3fa9ff', // its blue eyes: the upper and the lower half
   };
   const art = {
     // Eyes and nose are drawn separately, so it can look around.
@@ -3345,7 +3346,7 @@ const catArt = (() => {
       'o...o..........',
       'oGooGo.........',
       'oGGGGGooooooo..',
-      'oGoGoGGGGgGGGo.',
+      'oGbGbGGGGgGGGo.',
       'oWWpWGGgGGGGGGo',
       'oWWWGGGGGGgGGGo',
       '.oWWWGgGGGGGGGo',
@@ -3357,7 +3358,7 @@ const catArt = (() => {
       'o...o..........',
       'oGooGo.........',
       'oGGGGGooooooo..',
-      'oGoGoGGGGgGGGo.',
+      'oGbGbGGGGgGGGo.',
       'oWWpWGGgGGGGGGo',
       'oWWWGGGGGGgGGGo',
       '.oWWWGgGGGGGGGo',
@@ -3369,7 +3370,7 @@ const catArt = (() => {
       'o...o...........',
       'oGooGooooooo....',
       'oGGGGGGGGgGGoo..',
-      'oGoGoGGgGGGGGGo.',
+      'oGbGbGGgGGGGGGo.',
       'oWWpWGGGGGgGGGGo',
       'oWWWWGGGGGGGGGGo',
       '.oWWGGWWGWWoGGGo',
@@ -3601,7 +3602,10 @@ function drawRestingCat(habit) {
       rect(left + 3, top + 4, 2, 1, palette.d);
       rect(left + 6, top + 4, 2, 1, palette.d);
     } else {
-      for (const eye of [3, 7 + gaze]) rect(left + eye, top + 4 - up, 1, 2, palette.o);
+      for (const eye of [3, 7 + gaze]) {
+        rect(left + eye, top + 4 - up, 1, 1, palette.b);
+        rect(left + eye, top + 5 - up, 1, 1, palette.B);
+      }
     }
     if (batting || groom) {
       const paw = batting ? (Math.sin(time * 14) > 0 ? [-1, 5] : [-2, 8]) : [2, Math.sin(time * 9) > 0 ? 6 : 7];
