@@ -25,3 +25,4 @@ Small facts about the lake.
 - Clicking the lantern starts the study timer.
 - Music makes the cat's tail keep time.
 - Deer come to drink on the far shore.
+- An owl sits on the roof at night.
