@@ -3941,14 +3941,14 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5 };
+const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
   [15.7, 'day'], [16.6, 'sunset'], [17.2, 'sunset'], [18.1, 'night'], [24, 'night'],
 ];
 // rain, fog and snow are how much of each there is right now, from 0 to 1. cover is the snow lying on the ground.
-const weather = { kind: 'clear', next: 240, rain: 0, fog: 0, snow: 0, cover: 0 };
+const weather = { kind: 'clear', next: 240, hurry: 0, rain: 0, fog: 0, snow: 0, cover: 0 };
 // What the speakers are playing, as numbers from Lively: how loud it is, and how hard the last beat hit.
 const music = { heard: 0, bass: 0, usual: 0, beat: 0, beatAt: -Infinity, since: 0, quiet: 99, arrivedAt: -Infinity, playing: false };
 // The study timer runs on the computer's clock, so it stays right even when Lively pauses the picture.
@@ -4390,7 +4390,6 @@ const pebbleThrowDuration = 1.78;
 const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: null, actionStarted: 0, splashes: 0, catchColors: null, shape: 0 };
 // He changes what he is doing every few minutes, moving from one pose to the next.
 const guestPoses = ['stand', 'mug', 'cat', 'stars', 'telescope', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop', 'nap'];
-const guestPoseSeconds = 150;
 // What suits each time of day. At night he does everything.
 const posesByLight = {
   night: guestPoses,
@@ -4739,7 +4738,8 @@ function updateWeather(delta) {
   const wasWet = weather.rain > 0.3;
   for (const kind of weatherKinds) {
     const target = weather.kind === kind ? 1 : 0;
-    weather[kind] += clamp(target - weather[kind], -delta / 20, delta / 20);
+    const pace = delta / (time < weather.hurry ? 5 : 20);
+    weather[kind] += clamp(target - weather[kind], -pace, pace);
   }
   weather.cover = clamp(weather.cover + delta * (weather.snow / 130 - (1 - weather.snow) / 260 - weather.rain / 60), 0, 1);
   umbrella.open += clamp((weather.rain > 0.3 ? 1 : 0) - umbrella.open, -delta / 1.6, delta / 1.6);
@@ -5031,6 +5031,32 @@ function drawSnowyBeanie() {
   ctx.restore();
 }
 
+// ---- Settings. Lively calls this once for every setting when the wallpaper starts, and again whenever one is changed.
+// Anything out of range is ignored or pulled back into range, so a broken settings file cannot break the picture.
+const settingRules = {
+  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 4], northernLights: ['aurora', 0, 2], specialDays: ['specialDays', 0, 4],
+  poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30],
+};
+
+function livelyPropertyListener(name, value) {
+  if (name === 'nightNaps' || name === 'music') {
+    settings[name] = value === true || value === 'true';
+  } else if (name === 'birthday') {
+    settings.birthday = String(value ?? '').slice(0, 12);
+  } else if (Object.hasOwn(settingRules, name)) {
+    const [key, lowest, highest] = settingRules[name];
+    const number = Number(value);
+    if (!Number.isFinite(number)) return;
+    const chosen = clamp(key === 'poseMinutes' ? Math.round(number * 2) / 2 : Math.round(number), lowest, highest);
+    if (key === 'weather' && chosen !== settings.weather) {
+      // A choice made by hand shows up in a few seconds.
+      weather.hurry = time + 8;
+      weather.next = chosen === 0 ? time + 5 : weather.next;
+    }
+    settings[key] = chosen;
+  }
+}
+
 // ---- Music. Lively calls this with 128 loudness numbers, low notes first. They are used for the picture and forgotten.
 function livelyAudioListener(levels) {
   if (!settings.music || !levels || !levels.length) return;
@@ -5285,7 +5311,7 @@ function updateGuest(delta) {
 
   const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
   const company = riderVisit.started !== null;
-  if (free && !company && (guestRotation.wish || time - guestRotation.since > guestPoseSeconds)) {
+  if (free && !company && (guestRotation.wish || time - guestRotation.since > settings.poseMinutes * 60)) {
     startGuestMove();
   } else if (free && time > nextYawn) {
     nextYawn = time + 55 + random() * 60;
@@ -5784,7 +5810,7 @@ function updateRiderVisit() {
   Object.assign(travel, { x: 138 * (1 - back), facing: since < 16.3 ? -1 : 1, trot: back > 0 && back < 1 ? 1 : 0, gone: since < 7 });
   if (since > 17) {
     riderVisit.started = null;
-    guestRotation.since = Math.max(guestRotation.since, time - guestPoseSeconds + 25);
+    guestRotation.since = Math.max(guestRotation.since, time - settings.poseMinutes * 60 + 25);
     sendCat(guestPoses[guestRotation.index], time);
   }
 }

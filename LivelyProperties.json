@@ -1,0 +1,99 @@
+{
+  "label1": {
+    "type": "label",
+    "value": "The lake"
+  },
+  "timeOfDay": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Time of day",
+    "items": [
+      "Follow the clock",
+      "Always night",
+      "Always dawn",
+      "Always day",
+      "Always sunset"
+    ]
+  },
+  "weather": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Weather",
+    "items": [
+      "Random",
+      "Always clear",
+      "Rain",
+      "Snow",
+      "Fog"
+    ]
+  },
+  "northernLights": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Northern lights",
+    "items": [
+      "On rare nights",
+      "Every night",
+      "Never"
+    ]
+  },
+  "specialDays": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Special days",
+    "items": [
+      "By the calendar",
+      "Never",
+      "String lights",
+      "Pumpkin",
+      "Birthday cake"
+    ]
+  },
+  "birthday": {
+    "type": "textbox",
+    "value": "",
+    "text": "Your birthday (day/month, like 31/12)"
+  },
+  "label2": {
+    "type": "label",
+    "value": "On the dock"
+  },
+  "poseMinutes": {
+    "max": 15,
+    "min": 1,
+    "step": 0.5,
+    "text": "Minutes before he does something else",
+    "type": "slider",
+    "value": 2.5
+  },
+  "nightNaps": {
+    "type": "checkbox",
+    "value": true,
+    "text": "He sleeps after midnight"
+  },
+  "music": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Join in with your music"
+  },
+  "label3": {
+    "type": "label",
+    "value": "Study timer (click the lantern)"
+  },
+  "focusMinutes": {
+    "max": 90,
+    "min": 5,
+    "step": 5,
+    "text": "Minutes of work",
+    "type": "slider",
+    "value": 25
+  },
+  "breakMinutes": {
+    "max": 30,
+    "min": 1,
+    "step": 1,
+    "text": "Minutes of break",
+    "type": "slider",
+    "value": 5
+  }
+}
