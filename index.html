@@ -2810,6 +2810,15 @@ function nextGuestPose() {
 }
 
 // Clicking him: a pebble skip when standing, a sip, a bite on the line, a song that makes fish jump, or a shooting star.
+function overDoor(x, y) {
+  return x >= cabinX(350) && x < cabinX(366) && y >= cabinY(149) && y < cabinY(183);
+}
+
+// Ends his time in this pose early. If he is busy with a click reaction, he finishes that first.
+function clickDoor() {
+  if (!guestMoving()) guestRotation.since = -Infinity;
+}
+
 function clickGuest() {
   if (guestMoving() || guest.throwing || guest.action) return;
   const pose = guestPoses[guestRotation.index];
@@ -3042,7 +3051,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || onRider || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overDoor(x, y) || onRider || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -3063,6 +3072,8 @@ canvas.addEventListener('pointerdown', (event) => {
   const { x, y } = pointer;
   if (overGuest(x, y)) {
     clickGuest();
+  } else if (overDoor(x, y)) {
+    clickDoor();
   } else if (rider.hit(x, y)) {
     rider.click(time);
   } else if (isWaterAt(x, y)) {
