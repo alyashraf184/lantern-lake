@@ -15,6 +15,8 @@ An animated pixel-art wallpaper for [Lively Wallpaper](https://www.rocksdanister
 
 The house goes dark around one in the morning.
 
+**Click the moon** to swap day and night, with a quick sunset or sunrise in between. Click it again to swap back. Otherwise the lake goes back to following the clock once the real time catches up.
+
 ## What happens on the dock
 
 ![The character's eleven poses](docs/poses.png)
@@ -35,7 +37,7 @@ He changes pose every two and a half minutes, and walks, sits down and puts thin
 | Laptop | he types fast until it finally works |
 | Napping | he wakes with a start, then nods off again |
 
-Other things to click: the **cabin door** (next pose), the **lantern** (study timer), the **cat**, the **rider** on the far shore, the animals, the lake and the sky.
+Other things to click: the **moon** (day or night), the **cabin door** (next pose), the **lantern** (study timer), the **cat**, the **rider** on the far shore, the animals, the lake and the sky.
 
 Some things happen by themselves: the cat finds its own place for each pose, he yawns now and then, a firefly lands on his beanie, and between midnight and six he mostly sleeps.
 

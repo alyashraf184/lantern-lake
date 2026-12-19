@@ -3620,7 +3620,7 @@ const visitor = { state: 'away', x: 0, y: 0, until: 25, started: 0 };
 
 // Between midnight and six in the morning, by this computer's clock.
 function guestLateNight() {
-  return settings.nightNaps && settings.timeMode < 2 && new Date().getHours() < 6;
+  return settings.nightNaps && moonSwitch.side !== 'day' && settings.timeMode < 2 && new Date().getHours() < 6;
 }
 
 function updateVisitor(delta) {
@@ -3956,8 +3956,60 @@ const study = { stage: null, until: 0 };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
-// 0 follows the clock; the others hold one time of day.
+// Clicking the moon swaps day and night, with the sunrise or the sunset played fast in between. The swap lasts until
+// the clock itself arrives at that same light, and from then on the lake follows the clock again.
+const moonSwitch = { side: null, started: 0, path: [] };
+
+// The side an hour belongs to, or null while the light is changing.
+function settledSide(hour) {
+  if (hour >= 18.1 || hour < 5.9) return 'night';
+  return hour >= 8.3 && hour <= 15.7 ? 'day' : null;
+}
+
+// The hours to pass through, as [seconds after the click, hour]. Long stretches of unchanging light are skipped.
+function moonPath(side, now, goal) {
+  const evening = now > 15.2 && now < 18.1;
+  const morning = now >= 5.6 && now < 8.3;
+  let path;
+  if (settledSide(now) === side) path = [[0, now], [2, goal]];
+  else if (side === 'night') {
+    path = evening ? [[0, now], [5.7 * (18.2 - now) / 3, 18.2]]
+      : [[0, now], ...(morning ? [[1.6, 9]] : []), [morning ? 2.4 : 0.8, 15.2], [morning ? 8.1 : 6.5, 18.2]];
+    path.push([path[path.length - 1][0] + 3.5, goal]);
+  } else {
+    const night = light.windows > 0.5 ? 5.75 : 5.6; // the windows stay as they are until the sky changes
+    path = evening ? [[0, now], [1.4, 18.1], [1.4, 24 + night], [7, 33], [11, 24 + goal]]
+      : [[0, morning ? now : night], [5.6, 9], [9.6, goal]];
+  }
+  // Past midnight the hours keep counting up, so that time never runs backwards.
+  const last = path[path.length - 1];
+  if (side === 'night' && last[1] < path[path.length - 2][1]) last[1] += 24;
+  return path;
+}
+
+function clickMoon() {
+  if (moonSwitch.side && time - moonSwitch.started < 0.4) return;
+  const now = light.hour;
+  const side = moonSwitch.side ? (moonSwitch.side === 'day' ? 'night' : 'day') : now >= 8 && now < 18.1 ? 'night' : 'day';
+  const real = settingHour();
+  Object.assign(moonSwitch, { side, started: time, path: moonPath(side, now, settledSide(real) === side ? real : side === 'day' ? 12 : 21) });
+  // Daylight wakes him up, and he starts with a coffee.
+  if (side === 'day' && guestPoses[guestRotation.index] === 'nap' && !guestRotation.wish) guestRotation.wish = 'mug';
+}
+
 function clockHour() {
+  const real = settingHour();
+  if (!moonSwitch.side) return real;
+  const since = time - moonSwitch.started;
+  if (since > moonSwitch.path[moonSwitch.path.length - 1][0] && settledSide(real) === moonSwitch.side) {
+    moonSwitch.side = null;
+    return real;
+  }
+  return byHour(moonSwitch.path, since) % 24;
+}
+
+// 0 follows the clock; the others hold one time of day.
+function settingHour() {
   if (settings.timeMode > 0) return [23, 7, 12, 17][settings.timeMode - 1];
   const now = new Date();
   return now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
@@ -5053,6 +5105,7 @@ function livelyPropertyListener(name, value) {
       weather.hurry = time + 8;
       weather.next = chosen === 0 ? time + 5 : weather.next;
     }
+    if (key === 'timeMode' && chosen !== settings.timeMode) moonSwitch.side = null;
     settings[key] = chosen;
   }
 }
@@ -5463,7 +5516,7 @@ function auroraTonight() {
   if (settings.aurora === 2 || light.night < 0.95 || weather.rain + weather.snow + weather.fog > 0.3) return false;
   const now = new Date();
   const hour = now.getHours() + now.getMinutes() / 60;
-  if (settings.aurora === 1) return hour >= 20 || hour < 1 || settings.timeMode === 1;
+  if (settings.aurora === 1) return hour >= 20 || hour < 1 || settings.timeMode === 1 || moonSwitch.side === 'night';
   // The same night always gets the same answer, however often the computer restarts.
   const night = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000 - 43200000) / 86400000);
   const luck = seededRandom(night * 7919 + 13);
@@ -6220,8 +6273,10 @@ canvas.addEventListener('pointerdown', (event) => {
     wildlife.splash(x, y, time);
     pointer.lastDrag = time;
   } else if (isSkyAt(x, y)) {
+    const onMoon = heavens.targetAt(x, y, time) === 'moon';
     if (overBalloon(x, y)) balloon.flame = time;
     else if (!heavens.click(x, y, time) && starsAreOut()) addMeteor(x - 17, y - 6);
+    if (onMoon && !overBalloon(x, y)) clickMoon();
   }
 });
 
