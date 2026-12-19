@@ -1548,18 +1548,6 @@ const seatedGuestSprites = (() => {
     });
   }
 
-  const nearLeg = (kick) => [
-    '..ooooooooo.',
-    '.okkkkkkkkko',
-    'okjjjjjjjjjo',
-    'okjjjoooooo.',
-    kick ? 'okjjo.......' : '.okjjo......',
-    kick ? 'okjjo.......' : '.okjjo......',
-    kick ? 'otjjo.......' : '.otjjo......',
-    kick ? 'zzztto......' : 'ozzztto.....',
-    kick ? 'oooooo......' : 'ooooooo.....',
-  ];
-
   return {
     palette,
     compile,
@@ -1574,42 +1562,39 @@ const seatedGuestSprites = (() => {
       'oztttjojztt.',
       'oooooo.ooooo',
     ]),
-    // Stargazing, side-on: his head turned away from us, face tipped up to the sky behind the lake.
-    lookBack: compile([
-      '................',
-      '......oooooo....',
-      '....ooCcCcrcoo..',
-      '..ooCcCcrcrcrco.',
-      '.gpCcCcrcrcrcruo',
-      'gLepCcrcrcrcrcuo',
-      'WwwpCcrcrcrcrcuo',
-      'oMwwpcrcrcrcrcuo',
-      'oPbwwpcrcrcrcruo',
-      'obbbwwprcrcrcruo',
-      '.obbbbwpprcrppuo',
-      '..obbbbsppppruo.',
-      '...oobbbqqqqqo..',
-      '.....oonnppno...',
-      '......onpHpo....',
-      '.......oooo.....',
+    // Stargazing, from behind, body turned a touch left: head tipped back and a little left, so the ribs
+    // meet at the crown and only the edge of his glasses, cheek and beard shows.
+    backHead: compile([
+      '.....ooooo.....',
+      '...ooCCCcroo...',
+      '..oCcCCccrcco..',
+      '.oWwCcCccrccco.',
+      '.gGpCCrccrccro.',
+      'oWwpCccrcrcrrro',
+      'obwpCcccrrrrrro',
+      'obbprrrrrqruuuo',
+      'oobrccccrrurrro',
+      '.oCccccrcrruro.',
+      '..ooccrccuroo..',
+      '..oHooooooono..',
+      '..opHppppnnno..',
     ]),
-    sideTorso: compile([
-      '.......oooo.',
-      '......onpHpo',
-      '..oooonppHpo',
-      '.onpdnpppnho',
-      '.onpdppppnho',
-      'onppdppppnho',
-      'onpppppppnho',
-      'onppppppnnho',
-      'onpppppnnnho',
-      'oHppppnnnnho',
-      'oqnnnnnnnnqo',
-      'ojjjjjjjjjjo',
-      'oooooooooooo',
+    backTorso: compile([
+      '....ooooooo....',
+      '..opHppppnnoo..',
+      '.opHpppppnnnno.',
+      '.opqppppnnnqno.',
+      'oppqqqqqqnnnnho',
+      'oHpphhnnnnnnnho',
+      'oHpppnnnnnnnnho',
+      'oppppnnnnnnnnho',
+      'opppnhnnnnnnnho',
+      '.oppnhnnnnnnho.',
+      '.oppnnnnnnnnho.',
+      '.oqhqhqhqhqhqo.',
+      '.ojkkkjjjjjjjo.',
+      '..ooooooooooo..',
     ]),
-    sideLegs: [0, 1].map((kick) => compile(nearLeg(kick))),
-    farLeg: compile(nearLeg(0).map((row) => row.replace(/[kl]/g, 'j').replace(/z/g, 't'))),
     guitar: compile([
       '..oooooo..',
       '.oAYAAAAo.',
@@ -1697,26 +1682,28 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
   }
 
   if (pose === 'stars') {
-    // Sitting on the end of the dock, side-on, legs over the water, looking up at the sky.
-    const side = seatedGuestSprites;
-    const kick = Math.sin(time * 1.6) > 0.55 ? 1 : 0;
-    const headX = 288;
-    const headY = 190;
-    const torsoX = 291;
-    const torsoY = 203;
-    sprite(side.farLeg, 286, 211);
-    sprite(side.sideLegs[kick], 284, 211);
-    sprite(side.lookBack, headX, headY);
-    sprite(side.sideTorso, torsoX, torsoY);
-    // Across the body the sleeve is outlined with a soft fold colour, not a hard line.
-    stroke([[296, 207], [298, 211], [300, 214]], 5, '#5a5563');
-    stroke([[296, 207], [298, 211], [300, 214]], 3, nearSleeve);
-    rect(299, 213, 3, 3, '#704a44');
-    rect(299, 213, 2, 2, '#be895f');
-    // Warm light from the lantern catches his back.
-    ctx.globalAlpha = 0.35;
-    rect(301, 196, 1, 6, '#f2c38a');
-    rect(301, 206, 1, 7, '#f2c38a');
+    // Sitting on the planks with his back to us, leaning on both hands, looking up at the sky.
+    const backX = 313;
+    const backY = 197;
+    const breath = Math.sin(time * 1.4) > 0.8 ? 1 : 0;
+    ctx.globalAlpha = 0.4;
+    rect(backX - 3, backY + 13, 22, 2, '#302d38');
+    ctx.globalAlpha = 1;
+    const arm = (points, fill, skin) => {
+      stroke(points, 5, outline);
+      stroke(points, 3, fill);
+      const [handX, handY] = points[2];
+      rect(handX - 2, handY + 1, 5, 3, outline);
+      rect(handX - 1, handY + 1, 3, 2, skin);
+    };
+    // His body is turned a touch to the left: the far arm tucks behind him, the near one overlaps his side.
+    arm([[325, 202], [328, 205], [328, 208]], farSleeve, '#ac745a');
+    sprite(seatedGuestSprites.backTorso, backX, backY);
+    arm([[315, 202], [312, 206], [312, 210]], nearSleeve, '#be895f');
+    sprite(seatedGuestSprites.backHead, backX, backY - 11 + breath);
+    // The lantern beside him warms his left side.
+    ctx.globalAlpha = 0.4;
+    rect(311, 205, 1, 5, '#f2c38a');
     ctx.globalAlpha = 1;
     return;
   }
@@ -2294,7 +2281,7 @@ const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: nul
 const guestPoses = ['stand', 'mug', 'stars', 'fishing', 'guitar'];
 const guestPoseSeconds = 150;
 const guestFadeSeconds = 1.4;
-const guestActionSeconds = { sip: 2.2, catch: 2.4, strum: 2.2 };
+const guestActionSeconds = { sip: 2.2, catch: 2.4, strum: 4 };
 const guestRotation = { index: Math.floor(Math.random() * guestPoses.length), since: 0, fadeStarted: null };
 const guestLayer = document.createElement('canvas');
 guestLayer.width = WIDTH;
@@ -2335,6 +2322,77 @@ function drawMeteors() {
   ctx.globalAlpha = 1;
 }
 
+// Clicking him while he stargazes sends one very bright shooting star across the whole sky.
+const greatMeteorSeconds = 2.1;
+const greatMeteor = { started: -Infinity, y: 0, drop: 0 };
+
+function startGreatMeteor() {
+  if (time - greatMeteor.started < greatMeteorSeconds + 0.9) return;
+  greatMeteor.started = time;
+  greatMeteor.y = 10 + random() * 14;
+  greatMeteor.drop = 40 + random() * 16;
+}
+
+function drawGreatMeteor() {
+  const age = time - greatMeteor.started;
+  if (age < 0 || age > greatMeteorSeconds + 0.9) return;
+  const span = WIDTH + 40;
+  const travelled = age / greatMeteorSeconds * span;
+  const skyY = (distance) => greatMeteor.y + greatMeteor.drop * (distance / span) ** 1.3;
+
+  // The sky brightens softly while it passes.
+  ctx.globalAlpha = 0.1 * Math.sin(Math.PI * clamp(age / greatMeteorSeconds, 0, 1));
+  ctx.fillStyle = '#a9c4ff';
+  ctx.fillRect(0, 0, WIDTH, WATERLINE);
+
+  // A long tail, white near the head, then gold, pink and violet.
+  const length = 190;
+  for (let step = 0; step < length; step++) {
+    const distance = travelled - step;
+    if (distance < 0) break;
+    const fade = 1 - step / length;
+    const x = Math.floor(distance - 20);
+    const y = Math.floor(skyY(distance));
+    const size = step < 26 ? 3 : step < 84 ? 2 : 1;
+    ctx.fillStyle = step < 26 ? '#fffdf2' : step < 64 ? '#ffe9b0' : step < 120 ? '#ffb9c8' : '#b79cff';
+    ctx.globalAlpha = fade ** 1.2;
+    ctx.fillRect(x, y - (size > 1 ? 1 : 0), 1, size);
+    ctx.globalAlpha = fade ** 2 * 0.28;
+    ctx.fillRect(x, y - 3, 1, 7);
+  }
+
+  // Sparks drift down behind it and twinkle out.
+  for (let i = 0; i < 40; i++) {
+    const distance = (i + 0.5) * span / 40;
+    const sparkAge = age - distance / span * greatMeteorSeconds;
+    if (sparkAge < 0 || sparkAge > 0.9) continue;
+    const side = i * 7 % 5 - 2;
+    ctx.globalAlpha = (1 - sparkAge / 0.9) * (Math.sin(sparkAge * 26 + i) > -0.3 ? 0.95 : 0.35);
+    ctx.fillStyle = i % 3 ? '#ffe9b0' : '#ffffff';
+    ctx.fillRect(Math.floor(distance - 20 + sparkAge * 9), Math.floor(skyY(distance) + side + sparkAge * (7 + i % 4 * 4)), 1, 1);
+  }
+
+  // The head: a glowing star with four long points.
+  const headX = Math.floor(travelled - 20);
+  const headY = Math.floor(skyY(travelled));
+  for (const [radius, alpha] of [[13, 0.1], [9, 0.16], [6, 0.28], [4, 0.5]]) {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = radius > 8 ? '#9fc0ff' : '#fff0c4';
+    for (let row = -radius; row <= radius; row++) {
+      const half = Math.floor(Math.sqrt(radius * radius - row * row));
+      ctx.fillRect(headX - half, headY + row, half * 2 + 1, 1);
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.globalAlpha = 0.85;
+  const ray = Math.sin(time * 30) > 0 ? 9 : 7;
+  ctx.fillRect(headX - ray, headY, ray * 2 + 1, 1);
+  ctx.fillRect(headX, headY - ray, 1, ray * 2 + 1);
+  ctx.globalAlpha = 1;
+  ctx.fillRect(headX - 2, headY - 1, 5, 3);
+  ctx.fillRect(headX - 1, headY - 2, 3, 5);
+}
+
 function addRipple(x, y, strength = 1) {
   if (ripples.length >= 12) ripples.shift();
   ripples.push({ x, y, started: time, strength });
@@ -2370,7 +2428,7 @@ function overGuest(x, y) {
   const spriteY = y - guestOffset.y;
   const pose = guestPoses[guestRotation.index];
   if (pose === 'stand') return spriteX >= 310 && spriteX <= 333 && spriteY >= 176 && spriteY <= 213;
-  if (pose === 'stars') return spriteX >= 283 && spriteX <= 305 && spriteY >= 189 && spriteY <= 220;
+  if (pose === 'stars') return spriteX >= 308 && spriteX <= 332 && spriteY >= 185 && spriteY <= 213;
   return spriteX >= 305 && spriteX <= 330 && spriteY >= 189 && spriteY <= 228;
 }
 
@@ -2378,16 +2436,17 @@ function guestFading() {
   return guestRotation.fadeStarted !== null;
 }
 
-// Clicking him: a pebble skip when standing, a sip, a bite on the line, a strum, or a shooting star.
+// Clicking him: a pebble skip when standing, a sip, a bite on the line, a song that makes fish jump, or a shooting star.
 function clickGuest() {
   if (guestFading() || guest.throwing || guest.action) return;
   const pose = guestPoses[guestRotation.index];
   if (pose === 'stand') startPebbleThrow();
-  else if (pose === 'stars') addMeteor(36 + random() * 110, 10 + random() * 26);
+  else if (pose === 'stars') startGreatMeteor();
   else {
     guest.action = { mug: 'sip', fishing: 'catch', guitar: 'strum' }[pose];
     guest.actionStarted = time;
     guest.splashed = false;
+    if (pose === 'guitar') startFishDance();
   }
 }
 
@@ -2456,6 +2515,86 @@ function drawPebble() {
   ctx.fillRect(x, y, 2, 1);
 }
 
+// Clicking him while he plays the guitar makes fish leap out of the water around the dock.
+const jumpSeconds = 1;
+const jumpingFish = [];
+const jumpSpots = [
+  [224, 214], [248, 224], [206, 230], [234, 243], [263, 242], [290, 247], [318, 243], [344, 248],
+];
+const jumpColors = [
+  { B: '#f0a04b', W: '#ffe3b3', F: '#d9703a' },
+  { B: '#b9d3e0', W: '#f4fafc', F: '#7fa3ba' },
+  { B: '#6fc3b4', W: '#d5f3e4', F: '#3f8f8c' },
+  { B: '#e58a94', W: '#ffdcd6', F: '#b95a72' },
+];
+const jumpShapes = {
+  up: ['....ooo', '...oBeo', '..oBBBo', 'oooBBWo', 'oFFBWo.', '.oFFoo.', '..ooo..'],
+  flat: ['oo..ooo..', 'oFooBBBoo', '.oFBBBBeo', 'oFooWWWo.', 'oo..ooo..'],
+  down: ['..ooo..', '.oFFoo.', 'oFFBBo.', 'oooWBBo', '..oWBBo', '...oWeo', '....ooo'],
+};
+
+function startFishDance() {
+  const spots = jumpSpots.map((spot) => [random(), spot]).sort((a, b) => a[0] - b[0]).map(([, spot]) => spot);
+  jumpingFish.length = 0;
+  [...spots, ...spots.slice(0, 5)].forEach(([x, y], index) => {
+    let direction = random() < 0.5 ? -1 : 1;
+    const span = 13 + Math.floor(random() * 8);
+    if (!isWaterAt(x + direction * span, y)) direction = -direction;
+    if (!isWaterAt(x, y) || !isWaterAt(x + direction * span, y)) return;
+    // Fish right in front of the dock make low hops, so they never cover him or the guitar.
+    const inFront = Math.max(x, x + direction * span) > 272 && Math.min(x, x + direction * span) < 314;
+    jumpingFish.push({
+      x, y, direction, span,
+      height: inFront ? 9 + random() * 3 : 20 + random() * 12,
+      started: time + 0.1 + index * 0.22 + random() * 0.1,
+      colors: jumpColors[index % jumpColors.length],
+      landed: false,
+    });
+  });
+}
+
+function drawDroplets(x, y, age) {
+  if (age < 0 || age > 0.5) return;
+  ctx.fillStyle = '#d9ecf4';
+  ctx.globalAlpha = 1 - age / 0.5;
+  for (let i = -3; i <= 3; i++) {
+    const lift = (26 - Math.abs(i) * 4) * age - 62 * age * age;
+    if (lift > 0) ctx.fillRect(Math.round(x + i * (1 + age * 5)), Math.round(y - lift), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFishDance() {
+  for (const fish of jumpingFish) {
+    const age = time - fish.started;
+    if (age < 0) continue;
+    const landX = fish.x + fish.direction * fish.span;
+    if (!fish.landed && age >= jumpSeconds) {
+      fish.landed = true;
+      addRipple(landX, fish.y, 0.75);
+      wildlife.splash(landX, fish.y, time);
+    }
+    drawDroplets(fish.x, fish.y, age);
+    drawDroplets(landX, fish.y, age - jumpSeconds);
+    if (age >= jumpSeconds) continue;
+    const progress = age / jumpSeconds;
+    const shape = jumpShapes[progress < 0.36 ? 'up' : progress < 0.64 ? 'flat' : 'down'];
+    const width = shape[0].length;
+    const left = Math.round(fish.x + fish.direction * fish.span * progress - width / 2);
+    const top = Math.round(fish.y + 3 - Math.sin(progress * Math.PI) * (fish.height + 3) - shape.length / 2);
+    for (let row = 0; row < shape.length; row++) {
+      if (top + row > fish.y) break; // the rest of him is still under water
+      for (let column = 0; column < width; column++) {
+        const key = shape[row][fish.direction > 0 ? column : width - 1 - column];
+        if (key === '.') continue;
+        ctx.fillStyle = key === 'o' ? '#1c2740' : key === 'e' ? '#141824' : fish.colors[key];
+        ctx.fillRect(left + column, top + row, 1, 1);
+      }
+    }
+  }
+  while (jumpingFish.length && time - jumpingFish[0].started > jumpSeconds + 0.5) jumpingFish.shift();
+}
+
 function drawGuest() {
   const fadeAge = guestFading() ? time - guestRotation.fadeStarted : null;
   const opacity = fadeAge === null ? 1 : clamp(Math.abs(fadeAge - guestFadeSeconds / 2) / (guestFadeSeconds / 2), 0, 1);
@@ -2487,6 +2626,7 @@ function paint(delta) {
   updateGuest(delta);
   heavens.draw(ctx, time, pointer);
   drawMeteors();
+  drawGreatMeteor();
   ctx.drawImage(scenery, 0, 0);
   drawWater(time);
   rider.draw(ctx, time, pointer);
@@ -2496,6 +2636,7 @@ function paint(delta) {
   drawSmoke(time);
   ctx.drawImage(cabin, 0, 0);
   drawGuest();
+  drawFishDance();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
 }
