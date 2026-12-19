@@ -3524,9 +3524,14 @@ function drawRestingCat(habit) {
   if (fussed) drawHearts(ctx, x, y - 13, petted, 3, 2.4);
 }
 
-// Little things that happen by themselves: a firefly visits his beanie.
+// Little things that happen by themselves: a firefly visits his beanie, and late at night he nods off.
 const guestCrown = { x: 317, y: 190 };
 const visitor = { state: 'away', x: 0, y: 0, until: 25, started: 0 };
+
+// Between midnight and six in the morning, by this computer's clock.
+function guestLateNight() {
+  return new Date().getHours() < 6;
+}
 
 function updateVisitor(delta) {
   const landing = [guestCrown.x, guestCrown.y - 1];
@@ -4027,8 +4032,8 @@ const guestPoses = ['stand', 'mug', 'cat', 'stars', 'telescope', 'fishing', 'mar
 const guestPoseSeconds = 150;
 const guestActionSeconds = { sip: 2.2, catch: guestCatchSeconds, strum: 4, ...guestActLengths };
 const guestRotation = {
-  index: Math.floor(Math.random() * guestPoses.length),
-  since: 0, moveStarted: null, moves: [], next: 0,
+  index: guestLateNight() ? guestPoses.indexOf('nap') : Math.floor(Math.random() * guestPoses.length),
+  since: 0, moveStarted: null, moves: [], next: 0, asked: false,
 };
 settleCat(guestPoses[guestRotation.index]);
 let nextYawn = 40;
@@ -4183,12 +4188,19 @@ function guestMoving() {
   return guestRotation.moveStarted !== null;
 }
 
+// What comes next: the next pose in the list, unless it is late at night, when he would rather sleep.
 function nextGuestPose() {
+  if (guestLateNight() && !guestRotation.asked) return guestPoses.indexOf('nap');
   return (guestRotation.index + 1) % guestPoses.length;
 }
 
 function startGuestMove() {
   const next = nextGuestPose();
+  guestRotation.asked = false;
+  if (next === guestRotation.index) {
+    guestRotation.since = time; // still asleep
+    return;
+  }
   const from = guestPoses[guestRotation.index];
   Object.assign(guestRotation, { next, moves: planGuestMoves(from, guestPoses[next]), moveStarted: time });
   // The cat waits until it is off his lap.
@@ -4207,7 +4219,7 @@ function overDoor(x, y) {
 
 // Ends his time in this pose early. If he is busy with a click reaction, he finishes that first.
 function clickDoor() {
-  if (!guestMoving()) guestRotation.since = -Infinity;
+  if (!guestMoving()) Object.assign(guestRotation, { since: -Infinity, asked: true });
 }
 
 // The rider tips his hat, and he waves back, unless he is busy or asleep.
