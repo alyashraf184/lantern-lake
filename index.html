@@ -1324,7 +1324,7 @@ function createWildlife(isWaterAt) {
       }
       const glow = (1 - light.day - light.dawn * 0.45) * dry;
       if (glow <= 0.02) continue;
-      const alpha = (0.19 + flicker ** 2 * 0.63 + (fleeing ? 0.12 : 0)) * glow;
+      const alpha = (0.19 + flicker ** 2 * 0.63 + (fleeing ? 0.12 : 0) + (music.playing ? music.beat * 0.5 : 0)) * glow;
       ctx.globalAlpha = alpha * 0.11;
       drawEllipsePixels(ctx, x, y, 3, 2.4, '#ecac65');
       ctx.globalAlpha = alpha * 0.27;
@@ -1815,7 +1815,7 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
 
   const sip = gesture === 'sip' ? guestEase(clamp(Math.min(progress / 0.28, (1 - progress) / 0.28), 0, 1)) : 0;
   const lift = Math.round(sip * 10);
-  const strumming = gesture === 'strum';
+  const strumming = gesture === 'strum' || (pose === 'guitar' && music.playing);
   const arms = {
     mug: {
       near: [[1, 3], [-1, 8 - Math.round(sip * 3)], [5, 10 - lift]],
@@ -3567,7 +3567,7 @@ function drawRestingCat(habit) {
   if (habit === 'curl' && !woken) {
     drawLapCat(ctx, time, x, y, false);
   } else if (habit === 'back' && !fussed) {
-    const sway = Math.sin(time * 1.6) * 2;
+    const sway = music.playing ? (Math.floor(music.beatAt * 10) % 2 ? 1 : -1) * (1 + music.beat * 2.4) : Math.sin(time * 1.6) * 2;
     drawCatTail(ctx, [[x + 3, y - 2], [x + 6, y - 3], [x + 8 + sway * 0.5, y - 6], [x + 7 + sway, y - 9]]);
     const [left, top] = drawCatSprite(ctx, 'back', x, y);
     // Its ears prick up at a shooting star.
@@ -3584,7 +3584,7 @@ function drawRestingCat(habit) {
     const eager = batting || habit === 'watch';
     const groom = !eager && !fussed && !acting && (time + 9) % 23 < 3.2;
     const hop = (batting && Math.sin(time * 12) > 0.2) || (fussed && petted < 0.3) ? 2 : 0;
-    const sway = Math.sin(time * (eager ? 5 : 1.5)) * (eager ? 2.4 : 1.6);
+    const sway = music.playing && !eager ? (Math.floor(music.beatAt * 10) % 2 ? 1 : -1) * (1 + music.beat * 2.4) : Math.sin(time * (eager ? 5 : 1.5)) * (eager ? 2.4 : 1.6);
     // On the corner its tail hangs over the edge, clear of the lantern.
     drawCatTail(ctx, dockCat.spot === 'corner'
       ? [[x - 3, y - 3], [x - 8, y - 2], [x - 9, y + 2], [x - 9 + sway * 0.7, y + 6]]
@@ -3941,7 +3941,7 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '' };
+const settings = { timeMode: 0, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
@@ -3949,6 +3949,10 @@ const lightHours = [
 ];
 // rain, fog and snow are how much of each there is right now, from 0 to 1. cover is the snow lying on the ground.
 const weather = { kind: 'clear', next: 240, rain: 0, fog: 0, snow: 0, cover: 0 };
+// What the speakers are playing, as numbers from Lively: how loud it is, and how hard the last beat hit.
+const music = { heard: 0, bass: 0, usual: 0, beat: 0, beatAt: -Infinity, since: 0, quiet: 99, arrivedAt: -Infinity, playing: false };
+// The study timer runs on the computer's clock, so it stays right even when Lively pauses the picture.
+const study = { stage: null, until: 0 };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -4408,7 +4412,7 @@ function firstGuestPose() {
 const guestActionSeconds = { sip: 2.2, catch: guestCatchSeconds, strum: 4, ...guestActLengths };
 const guestRotation = {
   index: firstGuestPose(),
-  since: 0, moveStarted: null, moves: [], next: 0, asked: false,
+  since: 0, moveStarted: null, moves: [], next: 0, asked: false, wish: null,
 };
 settleCat(guestPoses[guestRotation.index]);
 let nextYawn = 40;
@@ -5027,6 +5031,105 @@ function drawSnowyBeanie() {
   ctx.restore();
 }
 
+// ---- Music. Lively calls this with 128 loudness numbers, low notes first. They are used for the picture and forgotten.
+function livelyAudioListener(levels) {
+  if (!settings.music || !levels || !levels.length) return;
+  const part = (from, to) => {
+    let sum = 0;
+    for (let i = from; i < Math.min(to, levels.length); i++) sum += Number.isFinite(levels[i]) ? clamp(levels[i], 0, 1) : 0;
+    return sum / (to - from);
+  };
+  music.heard = part(0, 128);
+  music.bass = part(0, 8);
+  music.usual = mix(music.usual, music.bass, 0.04);
+  if (music.bass > 0.04 && music.bass > music.usual * 1.22 && time - music.beatAt > 0.24) {
+    music.beat = 1;
+    music.beatAt = time;
+  }
+  music.arrivedAt = time;
+}
+
+// After six seconds of music he reaches for his guitar. After eight quiet seconds he is free again.
+function updateMusic(delta) {
+  const loud = settings.music && time - music.arrivedAt < 1 && music.heard > 0.008;
+  music.beat = Math.max(0, music.beat - delta * 3.2);
+  music.quiet = loud ? 0 : music.quiet + delta;
+  music.since = music.quiet > 1.5 ? 0 : music.since + delta;
+  if (!music.playing && music.since > 6) {
+    music.playing = true;
+    if (!study.stage && !(guestLateNight() && guestPoses[guestRotation.index] === 'nap')) guestRotation.wish = 'guitar';
+  }
+  if (music.playing && music.quiet > 8) music.playing = false;
+}
+
+// ---- The study timer. Click the lantern: he works on his laptop until it is done, stretches, and takes a break.
+function toggleStudy() {
+  if (study.stage) {
+    study.stage = null;
+    return;
+  }
+  Object.assign(study, { stage: 'focus', until: Date.now() + settings.focusMinutes * 60000 });
+  guestRotation.wish = 'laptop';
+}
+
+function updateStudy() {
+  if (!study.stage || Date.now() < study.until) return;
+  const late = Date.now() - study.until;
+  if (study.stage === 'break' || late > settings.breakMinutes * 60000) {
+    study.stage = null;
+    return;
+  }
+  Object.assign(study, { stage: 'break', until: study.until + settings.breakMinutes * 60000 });
+  guestRotation.wish = 'mug';
+  if (!guestMoving() && !guest.throwing) Object.assign(guest, { action: 'yawn', actionStarted: time });
+}
+
+const studyDigits = [
+  '####.##.##.####', '.#.##..#..#.###', '###..#####..###', '###..#.##..####', '#.##.####..#..#',
+  '####..###..####', '####..####.####', '###..#..#.#..#.', '####.#####.####', '####.####..####',
+];
+const lanternColors = { focus: layer(() => {}), break: layer(() => {}) };
+for (const [stage, color] of [['focus', '#8fe6ff'], ['break', '#b4ff9c']]) {
+  const painter = lanternColors[stage].getContext('2d');
+  painter.drawImage(lanternGlow, 0, 0);
+  painter.globalCompositeOperation = 'source-atop';
+  painter.globalAlpha = 0.8;
+  painter.fillStyle = color;
+  painter.fillRect(0, 0, WIDTH, HEIGHT);
+}
+
+// The lantern burns blue while he studies and green during the break, with the minutes left above it.
+function drawStudy() {
+  if (!study.stage) return;
+  const color = study.stage === 'focus' ? '#8fe6ff' : '#b4ff9c';
+  ctx.globalAlpha = 1;
+  ctx.drawImage(lanternColors[study.stage], 0, 0);
+  for (const [radius, alpha] of [[12, 0.06], [7, 0.1]]) {
+    ctx.globalAlpha = alpha * (0.9 + Math.sin(time * 5) * 0.1);
+    drawEllipsePixels(ctx, 284, 211, radius, radius * 0.85, color);
+  }
+  ctx.globalAlpha = 1;
+  const seconds = Math.max(0, (study.until - Date.now()) / 1000);
+  // Minutes, then seconds for the last minute.
+  const text = String(Math.min(99, seconds > 60 ? Math.ceil(seconds / 60) : Math.ceil(seconds))).padStart(2, '0');
+  const [left, top] = [277, 193];
+  ctx.fillStyle = '#1c1b28';
+  ctx.fillRect(left - 2, top - 1, 11, 7);
+  ctx.fillRect(left - 1, top - 2, 9, 9);
+  ctx.fillRect(left + 3, top + 7, 1, 2);
+  ctx.fillStyle = color;
+  [...text].forEach((digit, place) => {
+    [...studyDigits[digit]].forEach((dot, i) => {
+      if (dot === '#') ctx.fillRect(left + place * 4 + i % 3, top + Math.floor(i / 3), 1, 1);
+    });
+  });
+}
+
+function overLantern(x, y) {
+  const left = guestPoses[guestRotation.index] === 'marshmallow' ? 282 : 278; // the fire stands in front of it
+  return x >= left && x <= 290 && y >= (study.stage ? 190 : 202) && y <= 217;
+}
+
 function addRipple(x, y, strength = 1) {
   if (ripples.length >= 12) ripples.shift();
   ripples.push({ x, y, started: time, strength });
@@ -5075,8 +5178,11 @@ function guestMoving() {
 // What comes next: the door goes through every pose in turn. Left alone, he picks what suits the time of day,
 // and late at night he would rather sleep.
 function nextGuestPose() {
+  if (study.stage === 'focus') return guestPoses.indexOf('laptop');
+  if (guestRotation.wish) return guestPoses.indexOf(guestRotation.wish);
   if (guestRotation.asked) return (guestRotation.index + 1) % guestPoses.length;
   if (guestLateNight()) return guestPoses.indexOf('nap');
+  if (music.playing) return guestPoses.indexOf('guitar');
   if (aurora.amount > 0.5 && guestPoses[guestRotation.index] !== 'stars') return guestPoses.indexOf('stars');
   const choices = posesByLight[phaseNow()];
   return guestPoses.indexOf(choices[(choices.indexOf(guestPoses[guestRotation.index]) + 1) % choices.length]);
@@ -5085,6 +5191,7 @@ function nextGuestPose() {
 function startGuestMove() {
   const next = nextGuestPose();
   guestRotation.asked = false;
+  guestRotation.wish = null;
   if (next === guestRotation.index) {
     guestRotation.since = time; // still asleep
     return;
@@ -5111,6 +5218,7 @@ function clickDoor() {
     if (visitAge() > 16 && riderVisit.leaving === null) riderVisit.leaving = time;
     return;
   }
+  if (study.stage === 'focus') return; // no distractions
   if (!guestMoving()) Object.assign(guestRotation, { since: -Infinity, asked: true });
 }
 
@@ -5159,7 +5267,7 @@ function updateGuest(delta) {
   const [faceX, faceY] = pose === 'stand' ? [321, 188] : [317, 199];
   const nearby = !['stars', 'telescope', 'nap'].includes(pose) && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
   const guestHere = cowboyAt()?.sit === 1 && Math.sin(time * 0.4) > -0.1;
-  const look = nearby ? clamp((x - faceX) / 14, -1, 1) : guestHere ? 1 : 0;
+  const look = nearby ? clamp((x - faceX) / 14, -1, 1) : guestHere ? 1 : music.playing && pose === 'guitar' ? Math.sin(time * 2.6) * 0.8 : 0;
   guest.look = mix(guest.look, look, 1 - Math.exp(-delta * 9));
 
   if (guest.action) {
@@ -5177,7 +5285,7 @@ function updateGuest(delta) {
 
   const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
   const company = riderVisit.started !== null;
-  if (free && !company && time - guestRotation.since > guestPoseSeconds) {
+  if (free && !company && (guestRotation.wish || time - guestRotation.since > guestPoseSeconds)) {
     startGuestMove();
   } else if (free && time > nextYawn) {
     nextYawn = time + 55 + random() * 60;
@@ -5647,7 +5755,7 @@ function visitAge() {
 }
 
 function riderCanVisit() {
-  return riderVisit.started === null && !guestMoving() && guestPoses[guestRotation.index] === 'marshmallow'
+  return riderVisit.started === null && study.stage !== 'focus' && !guestMoving() && guestPoses[guestRotation.index] === 'marshmallow'
     && light.night + light.sunset > 0.6 && weather.rain < 0.2;
 }
 
@@ -5667,7 +5775,7 @@ function updateRiderVisit() {
     Object.assign(travel, { x: 138 * guestPhase(age, 0.8, 9.6) ** 1.15, facing: 1, trot: age > 0.8 ? 1 : 0, gone: age > 9.6 });
     const welcome = age > 15.6 && age < 15.8;
     if (welcome) waveBack();
-    if (age > 16 && (age > 16 + riderVisit.stay || weather.rain > 0.3)) riderVisit.leaving = time;
+    if (age > 16 && (age > 16 + riderVisit.stay || weather.rain > 0.3 || study.stage === 'focus')) riderVisit.leaving = time;
     return;
   }
   const since = time - riderVisit.leaving;
@@ -5947,6 +6055,7 @@ function drawCabinNow() {
   ctx.globalAlpha = light.lantern;
   if (light.lantern > 0) ctx.drawImage(lanternGlow, 0, 0);
   ctx.globalAlpha = 1;
+  drawStudy();
   drawHomeShadow();
   drawOpenDoor();
   updateFestive();
@@ -5959,6 +6068,8 @@ function paint(delta) {
   ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
   ctx.imageSmoothingEnabled = false;
   updateWeather(delta);
+  updateMusic(delta);
+  updateStudy();
   updateLight();
   aurora.amount = clamp(aurora.amount + (auroraTonight() ? delta : -delta) / 16, 0, 1);
   updateGuest(delta);
@@ -6040,7 +6151,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overOwl(x, y) || overCowboy(x, y) || overFestive(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overOwl(x, y) || overCowboy(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -6061,6 +6172,8 @@ canvas.addEventListener('pointerdown', (event) => {
   const { x, y } = pointer;
   if (overCat(x, y)) {
     petCat();
+  } else if (overLantern(x, y)) {
+    toggleStudy();
   } else if (overFestive(x, y) && !overGuest(x, y)) {
     clickFestive();
   } else if (overGuest(x, y)) {
