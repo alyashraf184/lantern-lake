@@ -2337,6 +2337,7 @@ const guestPoseMoves = {
   guitar: { place: 'seat', enter: [['fetch', 1.9, 0, 1, 'guitar']], leave: [['fetch', 1.6, 1, 0, 'guitar']] },
   reading: { place: 'seat', enter: [['scene', 2.6, 0, 1, 'reading']], leave: [['scene', 2, 1, 0, 'reading']] },
   laptop: { place: 'seat', enter: [['scene', 2.6, 0, 1, 'laptop']], leave: [['scene', 2, 1, 0, 'laptop']] },
+  nap: { place: 'seat', enter: [['scene', 3.4, 0, 1, 'nap']], leave: [['scene', 2.8, 1, 0, 'nap']] },
 };
 
 // The places he can be, and the moves that connect them.
@@ -2649,7 +2650,7 @@ function guestSkyHead() {
 // The newer poses. Each scene describes him for one moment: ready runs from 0 (nothing in his hands) to 1
 // (settled), and while a click reaction plays, act names it and t is its age in seconds. The way into a pose
 // and the pose itself are the same drawing, so they always join up.
-const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4 };
+const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4 };
 const guestSeat = { x: 310, y: 204, leftFoot: 225, rightFoot: 225 };
 const guestMarshmallow = { startedAt: 0 };
 
@@ -2667,6 +2668,8 @@ const guestGlyphs = {
   zero: ['###', '#.#', '###'],
   semi: ['#', '.', '#'],
   check: ['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'],
+  z: ['####', '..#.', '.#..', '####'],
+  bigZ: ['#####', '...#.', '..#..', '.#...', '#####'],
 };
 
 function drawGuestGlyph(ctx, name, x, y, color, alpha) {
@@ -2998,6 +3001,50 @@ const guestScenes = {
     };
   },
 
+  // Nodding off. Click: he wakes with a start, looks around, and drifts off again.
+  nap(ctx, time, ready, act, t) {
+    const waking = act === 'wake';
+    const stretch = guestPulse(ready, 0.1, 0.62, 0.2);
+    let sleep = guestPhase(ready, 0.66, 0.96);
+    let hop = 0;
+    if (waking) {
+      sleep = guestKeys(t, [[0.05, 1], [0.18, 0], [2.9, 0], [3.3, 0.5], [3.5, 0.35], [3.9, 1]]);
+      hop = t < 0.45 ? Math.round(Math.sin(t / 0.45 * Math.PI) * 3) : 0;
+    }
+    const fright = waking ? guestPulse(t, 0.02, 0.9, 0.15) : 0;
+    const raised = [[[1, 3], [-4, -2], [-2, -9]], [[13, 3], [18, -2], [16, -9]]];
+    const flung = [[[1, 3], [-4, 3], [-6, -2]], [[13, 3], [18, 3], [20, -2]]];
+    const [near, far] = [guestArms.lap.near, guestArms.lap.far].map((arm, i) => arm.map((point, j) => point.map((value, k) => (
+      mix(mix(value, raised[i][j][k], stretch), flung[i][j][k], fright)))));
+    const asleep = sleep > 0.9;
+    const breath = asleep && Math.sin(time * 1.5) > 0.2 ? 1 : 0;
+    const dropping = !waking && ready === 1 && time % 13 > 12.3 ? 1 : 0;
+    const prop = () => {
+      const { rect } = guestBrush(ctx);
+      if (asleep && !waking) {
+        for (let i = 0; i < 3; i++) {
+          const age = (time * 0.28 + i / 3) % 1;
+          const alpha = guestPulse(age, 0, 1, 0.25) * 0.9 * guestPhase(ready, 0.96, 1);
+          drawGuestGlyph(ctx, age > 0.45 ? 'bigZ' : 'z', 328 + age * 9 + Math.sin(age * 8) * 1.5, 192 - age * 18, '#dfe6ff', alpha);
+        }
+      }
+      if (waking && t < 1.1) {
+        const top = 178 - hop;
+        rect(317, top, 4, 9, '#282735');
+        rect(318, top + 1, 2, 4, '#ffd27a');
+        rect(318, top + 6, 2, 2, '#ffd27a');
+      }
+    };
+    return {
+      ...guestSeat, y: 204 - hop, near, far, prop,
+      headX: asleep ? 1 : 0,
+      nod: sleep * 3 + breath + dropping - (stretch > 0.8 ? 1 : 0),
+      look: waking && t > 0.9 && t < 2.8 ? (t < 1.8 ? -1 : 1) : 0,
+      eyes: waking && t < 2.8 ? 'wide' : stretch > 0.5 || sleep > 0.4 ? 'closed' : null,
+      mouth: stretch > 0.6 ? 'yawn' : waking && t < 1 ? 'small' : null,
+    };
+  },
+
 };
 
 function drawGuestScene(ctx, time, pose, ready, act, t, look) {
@@ -3146,7 +3193,7 @@ const catSpots = { beside: [336, 207], porch: [342, 201], corner: [298, 216], be
 const catHabits = {
   stand: ['porch', 'sit'], mug: ['beside', 'sit'], cat: ['beside', 'sit'], stars: ['beside', 'back'],
   fishing: ['corner', 'watch'], marshmallow: ['beside', 'sit'], guitar: ['corner', 'sit'],
-  reading: ['beside', 'curl'], laptop: ['beside', 'sit'],
+  reading: ['beside', 'curl'], laptop: ['beside', 'sit'], nap: ['beside', 'curl'],
 };
 const dockCat = { x: 0, y: 0, spot: 'beside', habit: 'sit', nextHabit: null, settleAt: 0, route: [], pettedAt: -Infinity };
 
@@ -3263,7 +3310,7 @@ function drawRestingCat(habit) {
   const fussed = petted < 2.4;
   const acting = guest.action;
   const age = acting ? time - guest.actionStarted : 0;
-  const woken = petted < 2;
+  const woken = petted < 2 || (acting === 'wake' && age > 0.15 && age < 3);
 
   ctx.globalAlpha = 0.35;
   rect(x - 6, y - 1, 13, 1, '#302d38');
@@ -3748,7 +3795,7 @@ const guestOffset = { x: cabinX(321) - 321, y: cabinY(198) - 212 };
 const pebbleThrowDuration = 1.78;
 const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: null, actionStarted: 0, splashes: 0, catchColors: null };
 // He changes what he is doing every few minutes, moving from one pose to the next.
-const guestPoses = ['stand', 'mug', 'cat', 'stars', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop'];
+const guestPoses = ['stand', 'mug', 'cat', 'stars', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop', 'nap'];
 const guestPoseSeconds = 150;
 const guestActionSeconds = { sip: 2.2, catch: guestCatchSeconds, strum: 4, ...guestActLengths };
 const guestRotation = {
@@ -3923,7 +3970,7 @@ function guestCurrentMove() {
 }
 
 // Clicking him: a pebble skip when standing, a sip, a fish reeled in and caught, a song that makes fish jump,
-// a shooting star, a burning marshmallow, a story, a program that finally works, or a fuss for the cat.
+// a shooting star, a burning marshmallow, a story, a program that finally works, a fuss for the cat, or a fright.
 function overDoor(x, y) {
   return x >= cabinX(350) && x < cabinX(366) && y >= cabinY(149) && y < cabinY(183);
 }
@@ -3941,7 +3988,7 @@ function clickGuest() {
   else {
     guest.action = {
       mug: 'sip', fishing: 'catch', guitar: 'strum', marshmallow: 'toast', reading: 'page',
-      laptop: 'code', cat: 'pet',
+      laptop: 'code', cat: 'pet', nap: 'wake',
     }[pose];
     guest.actionStarted = time;
     guest.splashes = 0;
@@ -3962,7 +4009,7 @@ function updateGuest(delta) {
   const y = pointer.y - guestOffset.y;
   const pose = guestPoses[guestRotation.index];
   const [faceX, faceY] = pose === 'stand' ? [321, 188] : [317, 199];
-  const nearby = !['stars'].includes(pose) && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
+  const nearby = !['stars', 'nap'].includes(pose) && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
   const look = nearby ? clamp((x - faceX) / 14, -1, 1) : 0;
   guest.look = mix(guest.look, look, 1 - Math.exp(-delta * 9));
 
