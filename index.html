@@ -1837,7 +1837,7 @@ function guestEase(value) {
 
 
 // Moving between poses. Each change is a short list of moves (sit down, reach for the mug, turn
-// around...), and every move can be played backwards, so standing up is sitting down in reverse.
+// around...). Simple moves can also be played backwards; sitting and standing up each have their own.
 const guestMoveSprites = {
   // The back of his level head, and the same head turned partly to the left for the moment he turns.
   levelBackHead: seatedGuestSprites.compile([
@@ -1911,16 +1911,30 @@ function guestBrush(ctx) {
       }
     }
   }
-  // Each leg stretches from his hips to its own foot, so he can step, crouch and dangle them.
-  function legs(x, hips, leftFoot, rightFoot) {
-    for (const [foot, from, to] of [[leftFoot, 0, 6], [rightFoot, 6, 12]]) {
-      const height = Math.round(foot) - hips;
-      for (let row = 0; row < height; row++) {
-        const left = height - row;
+  // Legs bend at the knee: each one runs hip, knee, foot. A knee is [sideways, height]; without knees the
+  // legs are straight. A knee above his hips is pointing at us, so it gets a lit top edge.
+  function legs(x, hips, leftFoot, rightFoot, knees = null) {
+    const sides = [[rightFoot, knees && knees[1], 6, 12, '#5a5568'], [leftFoot, knees && knees[0], 0, 7, '#746f80']];
+    for (const [footAt, knee, from, to, light] of sides) {
+      const foot = Math.round(footAt);
+      const kneeX = knee ? knee[0] : 0;
+      const kneeY = knee ? Math.round(knee[1]) : hips;
+      const raised = kneeY < hips - 1;
+      const top = raised ? kneeY : hips;
+      for (let y = top; y < foot; y++) {
+        const left = foot - y;
         const art = guestMoveSprites[left === 1 ? 'sole' : left === 2 ? 'shoe' : left === 3 ? 'ankle' : 'thigh'];
+        const bend = y <= kneeY ? (kneeY === hips || raised ? 1 : (y - hips) / (kneeY - hips)) : (foot - y) / (foot - kneeY);
+        const shift = Math.round(kneeX * bend);
         for (let column = from; column < to; column++) {
-          if (art[column] !== '.') rect(x + column, hips + row, 1, 1, seatedGuestSprites.palette[art[column]]);
+          if (left < 3 && column === 6 && from === 0) continue;
+          if (art[column] !== '.') rect(x + column + shift, y, 1, 1, seatedGuestSprites.palette[art[column]]);
         }
+      }
+      if (raised && foot - kneeY > 3) {
+        const start = x + Math.round(kneeX) + (from ? 7 : 2);
+        rect(start, kneeY - 1, from ? 3 : 4, 1, '#282735');
+        rect(start, kneeY, from ? 3 : 4, 2, light);
       }
     }
   }
@@ -1932,7 +1946,7 @@ function drawFrontGuest(ctx, time, figure) {
   const { rect, sprite, stroke, legs } = guestBrush(ctx);
   const x = Math.round(figure.x);
   const y = Math.round(figure.y);
-  const { near, far, leftFoot, rightFoot, reaching = false, tucked = false, prop = null, turn = 0 } = figure;
+  const { near, far, leftFoot, rightFoot, reaching = false, tucked = false, prop = null, turn = 0, knees = null } = figure;
   const at = ([px, py]) => [x + px, y + py];
   const sleeve = (points, fill) => {
     stroke(points.map(at), 5, '#2c2a38');
@@ -1960,15 +1974,9 @@ function drawFrontGuest(ctx, time, figure) {
     sleeve(far, '#645f6c');
     if (prop) prop(at);
   }
-  legs(x + 2, y + 13, leftFoot, rightFoot);
-  const bend = 9 - (Math.max(leftFoot, rightFoot) - y - 13);
-  if (bend > 2 && leftFoot <= 218) {
-    // Bent knees push outwards as he lowers himself.
-    for (const [knee, fill] of [[x + 1, '#585364'], [x + 11, '#393747']]) {
-      rect(knee - 1, y + 12, 4, 4, '#282735');
-      rect(knee, y + 12, 2, 3, fill);
-    }
-  }
+  // Knees pulled up are in front of his stomach; otherwise his hoodie hangs over the tops of his legs.
+  const kneesUp = knees !== null && Math.min(knees[0][1], knees[1][1]) < y + 12;
+  if (!kneesUp) legs(x + 2, y + 13, leftFoot, rightFoot, knees);
   if (!reaching) sleeve(far.slice(0, 2), '#645f6c');
   sleeve(near.slice(0, 2), '#8c8183');
   sprite(dockGuestSprites.torso, x, y);
@@ -1978,6 +1986,7 @@ function drawFrontGuest(ctx, time, figure) {
     rect(x + px, y + py, width, 1, '#46434e');
   }
   pocket();
+  if (kneesUp) legs(x + 2, y + 13, leftFoot, rightFoot, knees);
 
   const headY = y - 14 + Math.round(figure.nod || 0);
   sprite(dockGuestSprites.head, x, headY);
@@ -2011,7 +2020,7 @@ function drawBackGuest(ctx, time, figure) {
   if (settled > 0.5) rect(x - 3, y + 13, 22, 2, '#302d38');
   else rect(x, Math.max(figure.leftFoot, figure.rightFoot) - 1, 16, 1, '#302d38');
   ctx.globalAlpha = 1;
-  if (settled < 0.8) legs(x + 1, y + 13, figure.leftFoot, figure.rightFoot);
+  legs(x + 1, y + 13, figure.leftFoot, figure.rightFoot, figure.knees);
   const arm = (points, fill, skin) => {
     const placed = points.map(([px, py]) => [x + px, y + py]);
     stroke(placed, 5, '#2c2a38');
@@ -2020,12 +2029,15 @@ function drawBackGuest(ctx, time, figure) {
     rect(handX - 2, handY + 1, 5, 3, '#2c2a38');
     rect(handX - 1, handY + 1, 3, 2, skin);
   };
+  // Leaning away from us, his shoulders cover the bottom of his head.
+  const drop = Math.round(figure.drop || 0);
+  const head = figure.head === 'up' ? seatedGuestSprites.backHead : guestMoveSprites[figure.head];
+  if (drop > 0) sprite(head, x, y - 11 + drop);
   arm(figure.right, '#716a77', '#ac745a');
   sprite(seatedGuestSprites.backTorso, x, y);
   arm(figure.left, '#8c8183', '#be895f');
   const breath = settled === 1 && Math.sin(time * 1.4) > 0.8 ? 1 : 0;
-  const head = figure.head === 'up' ? seatedGuestSprites.backHead : guestMoveSprites[figure.head];
-  sprite(head, x, y - 11 + breath);
+  if (drop <= 0) sprite(head, x, y - 11 + drop + breath);
   ctx.globalAlpha = 0.4 * settled;
   rect(x - 2, y + 8, 1, 5, '#f2c38a');
   ctx.globalAlpha = 1;
@@ -2101,28 +2113,85 @@ function guestGuitarShape(amount) {
   ]);
 }
 
+Object.assign(guestArms, {
+  squat: { near: [[1, 3], [-4, 8], [1, 12]], far: [[13, 3], [18, 7], [18, 13]] },
+  planted: { near: [[1, 3], [-3, 7], [2, 8]], far: [[13, 3], [18, 7], [18, 12]] },
+  swing: { near: [[1, 3], [-3, 7], [-3, 11]], far: [[13, 3], [17, 7], [17, 11]] },
+});
+const guestBackArms = {
+  side: { left: [[2, 5], [0, 8], [0, 10]], right: [[12, 5], [14, 8], [14, 10]] },
+  reach: { left: [[2, 5], [-3, 8], [-3, 14]], right: [[12, 5], [17, 8], [16, 13]] },
+  planted: { left: [[2, 5], [-1, 9], [-1, 13]], right: [[12, 5], [15, 8], [15, 11]] },
+};
+
+// Key poses for sitting and standing: [moment, [chest height, head dip], left leg, right leg, arms], where a
+// leg is [knee sideways, knee height, foot height].
+function drawGuestSeating(ctx, time, p, poses) {
+  const [[y, nod], left, right, near, far] = guestKeys(p, poses.map(([moment, body, leftLeg, rightLeg, arms]) => (
+    [moment, [body, leftLeg, rightLeg, arms.near, arms.far]])));
+  drawFrontGuest(ctx, time, {
+    x: 310, y, nod, near, far, leftFoot: left[2], rightFoot: right[2], knees: [left.slice(0, 2), right.slice(0, 2)],
+  });
+}
+
+// The same from behind: [moment, [chest height, head dip, feet, knees apart, settled], arms].
+function drawGuestBackSeating(ctx, time, p, head, poses) {
+  const [[y, drop, foot, apart, settled], left, right] = guestKeys(p, poses.map(([moment, body, arms]) => (
+    [moment, [body, arms.left, arms.right]])));
+  const knee = Math.min(foot, y + 17);
+  drawBackGuest(ctx, time, {
+    x: 313, y, drop, head, left, right, settled, leftFoot: foot, rightFoot: foot, knees: [[-apart, knee], [apart, knee]],
+  });
+}
+
 const guestMoves = {
-  // From his standing spot: two steps to the edge (up to 0.36), then down onto it, legs over the water.
-  sit(ctx, time, p) {
-    const walk = guestPhase(p, 0.04, 0.34);
-    const y = guestKeys(p, [[0.04, 191], [0.34, 195], [0.4, 195], [0.64, 204]]);
-    const ground = 213 + Math.round(walk * 4);
-    const swing = (from) => mix(ground, 225, guestPhase(p, from, from + 0.16));
-    const lift = (from) => (p > from && p < from + 0.15 ? 2 : 0);
+  // From his standing spot, two steps to the edge of the dock.
+  walk(ctx, time, p) {
+    const along = guestPhase(p, 0.06, 0.96);
+    const ground = 213 + Math.round(along * 4);
+    const lift = (from) => (p > from && p < from + 0.38 ? 2 : 0);
+    const bounce = lift(0.1) || lift(0.54) ? 1 : 0;
     const arms = guestKeys(p, [
       [0, [guestArms.pocket.near, guestArms.pocket.far]],
-      [0.1, [guestArms.side.near, guestArms.side.far]],
-      [0.38, [guestArms.side.near, guestArms.side.far]],
-      [0.56, [guestArms.balance.near, guestArms.balance.far]],
-      [0.8, [guestArms.balance.near, guestArms.balance.far]],
-      [1, [guestArms.lap.near, guestArms.lap.far]],
+      [0.25, [guestArms.side.near, guestArms.side.far]],
     ]);
     drawFrontGuest(ctx, time, {
-      x: mix(314, 310, walk), y, near: arms[0], far: arms[1], tucked: p < 0.04,
-      leftFoot: p < 0.62 ? ground - lift(0.04) : swing(0.62),
-      rightFoot: p < 0.7 ? ground - lift(0.19) : swing(0.7),
-      nod: p > 0.4 && p < 0.7 ? 1 : 0,
+      x: mix(314, 310, along), y: mix(191, 195, along) - bounce, near: arms[0], far: arms[1], tucked: p < 0.08,
+      leftFoot: ground - lift(0.1), rightFoot: ground - lift(0.54),
     });
+  },
+  // At the edge: he leans, squats with a hand on the planks, sits back, then swings his legs over one by one.
+  sitDown(ctx, time, p) {
+    drawGuestSeating(ctx, time, p, [
+      [0, [195, 0], [0, 212, 217], [0, 212, 217], guestArms.side],
+      [0.1, [195, 1], [0, 212, 217], [0, 212, 217], guestArms.side],
+      [0.28, [199, 3], [-2, 212, 217], [2, 212, 217], guestArms.squat],
+      [0.4, [203, 2], [-2, 210, 217], [2, 210, 217], guestArms.planted],
+      [0.46, [201, 0], [-2, 209, 217], [2, 209, 217], guestArms.planted],
+      [0.52, [202, 0], [-2, 210, 217], [2, 210, 217], guestArms.planted],
+      [0.61, [202, 0], [-2, 207, 214], [2, 210, 217], guestArms.planted],
+      [0.7, [203, 0], [0, 216, 226], [2, 210, 217], guestArms.planted],
+      [0.79, [203, 0], [0, 217, 224], [2, 207, 214], guestArms.planted],
+      [0.88, [204, 1], [0, 217, 225], [0, 216, 226], guestArms.lap],
+      [0.94, [204, 0], [0, 217, 225], [0, 217, 224], guestArms.lap],
+      [1, [204, 0], [0, 217, 225], [0, 217, 225], guestArms.lap],
+    ]);
+  },
+  // From the edge: legs back up one by one, a lean forward, a push off the planks, and a little stretch.
+  standUp(ctx, time, p) {
+    drawGuestSeating(ctx, time, p, [
+      [0, [204, 0], [0, 217, 225], [0, 217, 225], guestArms.lap],
+      [0.1, [204, 1], [0, 217, 225], [0, 217, 226], guestArms.planted],
+      [0.2, [203, 0], [0, 217, 225], [2, 207, 214], guestArms.planted],
+      [0.26, [203, 0], [0, 217, 226], [2, 210, 217], guestArms.planted],
+      [0.36, [202, 0], [-2, 207, 214], [2, 210, 217], guestArms.planted],
+      [0.42, [202, 0], [-2, 210, 217], [2, 210, 217], guestArms.planted],
+      [0.54, [203, 3], [-2, 210, 217], [2, 210, 217], guestArms.planted],
+      [0.68, [198, 3], [-2, 212, 217], [2, 212, 217], guestArms.squat],
+      [0.82, [194, 0], [0, 212, 217], [0, 212, 217], guestArms.swing],
+      [0.92, [195, 0], [0, 212, 217], [0, 212, 217], guestArms.side],
+      [1, [195, 0], [0, 212, 217], [0, 212, 217], guestArms.side],
+    ]);
   },
   // Sitting: his hand goes behind his back, comes out holding something, and brings it to his lap.
   fetch(ctx, time, p, name) {
@@ -2163,33 +2232,44 @@ const guestMoves = {
       });
     }
   },
-  // Facing the lake: two steps back from the edge, down onto the planks, then his head tips up.
-  settle(ctx, time, p) {
-    const walk = guestPhase(p, 0, 0.32);
-    const ground = 217 - Math.round(walk * 6);
-    const lift = (from) => (p > from && p < from + 0.15 ? 2 : 0);
-    const down = guestPhase(p, 0.38, 0.7);
+  // Facing the lake, two steps back from the edge.
+  backWalk(ctx, time, p) {
+    const lift = (from) => (p > from && p < from + 0.4 ? 2 : 0);
+    const ground = 217 - Math.round(guestPhase(p, 0, 0.95) * 6);
     drawBackGuest(ctx, time, {
-      x: mix(310, 313, walk), y: mix(195, 189, walk) + down * 8,
-      leftFoot: ground - lift(0.01), rightFoot: ground - lift(0.16),
-      settled: guestPhase(p, 0.55, 0.75),
-      head: p < 0.84 ? 'levelBackHead' : 'up',
-      ...guestKeys(p, [
-        [0.38, [[[2, 5], [0, 8], [0, 10]], [[12, 5], [14, 8], [14, 10]]]],
-        [0.7, [[[2, 5], [-1, 9], [-1, 13]], [[12, 5], [15, 8], [15, 11]]]],
-      ]).reduce((arms, points, i) => ({ ...arms, [i ? 'right' : 'left']: points }), {}),
+      x: mix(310, 313, guestPhase(p, 0, 0.95)), y: mix(195, 189, guestPhase(p, 0, 0.95)) - (lift(0.06) || lift(0.52) ? 1 : 0),
+      leftFoot: ground - lift(0.06), rightFoot: ground - lift(0.52), head: 'levelBackHead', ...guestBackArms.side,
     });
+  },
+  // From behind: he leans, squats, reaches back for the planks, sits, and his head tips up to the sky.
+  backSit(ctx, time, p) {
+    drawGuestBackSeating(ctx, time, p, p < 0.88 ? 'levelBackHead' : 'up', [
+      [0, [189, 0, 211, 0, 0], guestBackArms.side],
+      [0.12, [189, 1, 211, 0, 0], guestBackArms.side],
+      [0.36, [193, 3, 211, 2, 0], guestBackArms.reach],
+      [0.52, [198, 2, 211, 2, 1], guestBackArms.planted],
+      [0.6, [196, 0, 210, 1, 1], guestBackArms.planted],
+      [0.68, [197, 0, 210, 0, 1], guestBackArms.planted],
+    ]);
+  },
+  backRise(ctx, time, p) {
+    drawGuestBackSeating(ctx, time, p, p < 0.1 ? 'up' : 'levelBackHead', [
+      [0.16, [197, 0, 210, 0, 1], guestBackArms.planted],
+      [0.36, [198, 3, 211, 2, 1], guestBackArms.planted],
+      [0.6, [193, 3, 211, 2, 0], guestBackArms.reach],
+      [0.82, [188, 0, 211, 0, 0], guestBackArms.side],
+      [0.94, [189, 0, 211, 0, 0], guestBackArms.side],
+    ]);
   },
 };
 
 // Every change of pose: [move, seconds, start, end, thing]. Start greater than end plays it backwards.
-const guestEdge = 0.37;
 const guestTransitions = {
-  mug: [['sit', 2.3, 0, 1], ['fetch', 1.5, 0, 1, 'mug']],
-  stars: [['fetch', 1.3, 1, 0, 'mug'], ['sit', 1.4, 1, guestEdge], ['turn', 0.8, 0, 1], ['settle', 2.4, 0, 1]],
-  fishing: [['settle', 2.1, 1, 0], ['turn', 0.8, 1, 0], ['sit', 1.5, guestEdge, 1], ['fetch', 2.2, 0, 1, 'fishing']],
+  mug: [['walk', 0.9, 0, 1], ['sitDown', 2.3, 0, 1], ['fetch', 1.5, 0, 1, 'mug']],
+  stars: [['fetch', 1.3, 1, 0, 'mug'], ['standUp', 2, 0, 1], ['turn', 0.8, 0, 1], ['backWalk', 0.8, 0, 1], ['backSit', 2, 0, 1]],
+  fishing: [['backRise', 1.7, 0, 1], ['backWalk', 0.8, 1, 0], ['turn', 0.8, 1, 0], ['sitDown', 2.3, 0, 1], ['fetch', 2.2, 0, 1, 'fishing']],
   guitar: [['fetch', 1.8, 1, 0, 'fishing'], ['fetch', 1.9, 0, 1, 'guitar']],
-  stand: [['fetch', 1.6, 1, 0, 'guitar'], ['sit', 2.2, 1, 0]],
+  stand: [['fetch', 1.6, 1, 0, 'guitar'], ['standUp', 2, 0, 1], ['walk', 0.9, 1, 0]],
 };
 
 function guestTransitionSeconds(to) {
