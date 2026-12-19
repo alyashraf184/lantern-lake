@@ -24,7 +24,20 @@
       "Always clear",
       "Rain",
       "Snow",
-      "Fog"
+      "Fog",
+      "Thunderstorm"
+    ]
+  },
+  "season": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Season",
+    "items": [
+      "By the calendar",
+      "Spring",
+      "Summer",
+      "Autumn",
+      "Winter"
     ]
   },
   "northernLights": {
@@ -33,6 +46,25 @@
     "text": "Northern lights",
     "items": [
       "On rare nights",
+      "Every night",
+      "Never"
+    ]
+  },
+  "moonShape": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Moon",
+    "items": [
+      "Its real shape tonight",
+      "Always full"
+    ]
+  },
+  "meteorShowers": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "Meteor showers",
+    "items": [
+      "On the real nights",
       "Every night",
       "Never"
     ]
@@ -46,7 +78,8 @@
       "Never",
       "String lights",
       "Pumpkin",
-      "Birthday cake"
+      "Birthday cake",
+      "New Year fireworks"
     ]
   },
   "birthday": {
@@ -57,6 +90,17 @@
   "label2": {
     "type": "label",
     "value": "On the dock"
+  },
+  "clothes": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "His clothes",
+    "items": [
+      "By the season",
+      "Hoodie",
+      "Hoodie and scarf",
+      "T-shirt"
+    ]
   },
   "poseMinutes": {
     "max": 15,
