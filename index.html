@@ -4639,6 +4639,206 @@ function drawMeteors() {
   ctx.globalAlpha = 1;
 }
 
+// ---- New Year's Eve: a countdown in the sky, the new year written in sparks, and a quarter of an hour of fireworks.
+// Choosing "Fireworks" in the settings plays the same show straight away, and keeps going.
+const fireworks = { rockets: [], next: 0, key: '', midnight: null, year: 0, written: false, chosen: false };
+const rocketRise = 1.15;
+const rocketColors = [
+  ['#fff3cf', '#ffd25e', '#ff9a4a'], ['#e9fbff', '#7fdcff', '#4f8dff'], ['#fff0f6', '#ff8fd0', '#d75bff'],
+  ['#f2ffe4', '#9cf08a', '#3fc98f'], ['#fff1ea', '#ff8a70', '#ff4f5e'], ['#f6f0ff', '#c9a8ff', '#8a6bff'],
+];
+const rocketPictures = {
+  heart: Array.from({ length: 44 }, (_, i) => {
+    const a = i / 44 * Math.PI * 2;
+    return [Math.sin(a) ** 3, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16];
+  }),
+  // The cat: a round face, two ears, two eyes and a nose.
+  cat: [
+    ...Array.from({ length: 30 }, (_, i) => [Math.cos(i / 30 * Math.PI * 2) * 0.86, Math.sin(i / 30 * Math.PI * 2) * 0.72 + 0.16]),
+    ...[-1, 1].flatMap((side) => [[0.78, -0.35], [0.8, -0.6], [0.8, -0.85], [0.62, -0.75], [0.46, -0.62]].map(([x, y]) => [x * side, y])),
+    [-0.32, 0.04], [-0.32, 0.16], [0.32, 0.04], [0.32, 0.16], [0, 0.4], [-0.08, 0.36], [0.08, 0.36],
+  ],
+};
+
+// Seconds since midnight on New Year's Eve: negative before it, null on any other night.
+function sinceMidnight() {
+  if (settings.specialDays === 5) return fireworks.midnight === null ? null : time - fireworks.midnight;
+  if (settings.specialDays !== 0) return null;
+  const now = new Date();
+  const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  if (now.getMonth() === 11 && now.getDate() === 31 && seconds > 86400 - 240) return seconds - 86400 + now.getMilliseconds() / 1000;
+  return now.getMonth() === 0 && now.getDate() === 1 && seconds < 900 ? seconds + now.getMilliseconds() / 1000 : null;
+}
+
+function launchRocket(x, y, kind = null, size = 1) {
+  if (fireworks.rockets.length > 13) return;
+  const kinds = ['ball', 'ball', 'ring', 'willow', 'willow', 'crackle', 'heart', 'cat'];
+  fireworks.rockets.push({
+    x, y, size, kind: kind || kinds[Math.floor(random() * kinds.length)], started: time, boomed: false,
+    colors: rocketColors[Math.floor(random() * rocketColors.length)], from: x + (random() - 0.5) * 16, seed: Math.floor(random() * 1e6),
+  });
+}
+
+function updateFireworks() {
+  const chosen = settings.specialDays === 5;
+  if (chosen !== fireworks.chosen) {
+    Object.assign(fireworks, { chosen, midnight: chosen ? time + 6 : null, written: false });
+    if (!chosen) fireworks.rockets.length = 0;
+  }
+  const since = sinceMidnight();
+  if (since === null) {
+    fireworks.written = false;
+    return;
+  }
+  // He comes out to watch, and the sky clears up for it.
+  if (since > -180 && !guestRotation.wish && !guestMoving() && !study.stage && guestPoses[guestRotation.index] !== 'stars') guestRotation.wish = 'stars';
+  if (since < 0) return;
+  if (!fireworks.written && since < 5) {
+    const now = new Date();
+    Object.assign(fireworks, { written: true, year: chosen ? now.getFullYear() + 1 : now.getFullYear() });
+    for (const x of [142, 412]) launchRocket(x, 96, 'ball', 1.15);
+    fireworks.next = time + 1.2;
+  }
+  if (time < fireworks.next) return;
+  const busy = since < 300 ? 1 : 0.55;
+  // Mostly to the left and the right of the moon, where the sky is dark.
+  const x = random() < 0.6 ? mix(124, 244, random()) : mix(292, 436, random());
+  launchRocket(x, VIEW.top + 14 + random() * (x < 260 ? 46 : 24), null, 0.85 + random() * 0.6);
+  fireworks.next = time + (random() < 0.3 ? 0.15 : 0.3 + random() * 0.7) / busy;
+}
+
+function showTonight() {
+  const since = sinceMidnight();
+  return since !== null && since > -200;
+}
+
+// Every spark is worked out from its age alone: it flies out fast, slows down in the air and sinks.
+function drawRocket(rocket) {
+  const age = time - rocket.started;
+  const pixel = (x, y, size = 1) => ctx.fillRect(Math.round(x), Math.round(y), size, size);
+  if (age < rocketRise) {
+    const up = 1 - (1 - age / rocketRise) ** 2;
+    for (let i = 0; i < 7; i++) {
+      const at = Math.max(0, up - i * 0.035);
+      ctx.globalAlpha = 0.9 * (1 - i / 7);
+      ctx.fillStyle = i ? '#ffb765' : '#fff6dc';
+      pixel(mix(rocket.from, rocket.x, at), mix(WATERLINE, rocket.y, at));
+    }
+    return;
+  }
+  if (!rocket.boomed) {
+    rocket.boomed = true;
+    rocket.boomedAt = time;
+  }
+  const t = age - rocketRise;
+  const { kind, size, colors, seed } = rocket;
+  const willow = kind === 'willow';
+  const picture = rocketPictures[kind];
+  const life = willow ? 2.9 : picture ? 2.3 : 1.9;
+  const sparks = seededRandom(seed);
+  const spread = 1 - Math.exp(-t * (picture ? 5 : 3.4));
+  // A soft glow in the air, which fades away slowly.
+  if (t < 1.3) {
+    const radius = 52 * size;
+    const glow = ctx.createRadialGradient(rocket.x, rocket.y, 0, rocket.x, rocket.y, radius);
+    const rgb = hexToRgb(colors[2]).join();
+    [[0, 0.5], [0.35, 0.2], [1, 0]].forEach(([at, alpha]) => glow.addColorStop(at, 'rgba(' + rgb + ',' + alpha + ')'));
+    ctx.globalAlpha = (1 - t / 1.3) ** 1.4;
+    ctx.fillStyle = glow;
+    ctx.fillRect(rocket.x - radius, rocket.y - radius, radius * 2, radius * 2);
+  }
+  const count = picture ? picture.length : kind === 'ring' ? 44 : willow ? 52 : 92;
+  for (let i = 0; i < count; i++) {
+    const [a, b, c] = [sparks(), sparks(), sparks()];
+    let [dx, dy] = [0, 0];
+    if (picture) [dx, dy] = picture[i].map((value) => value * 24);
+    else {
+      const angle = kind === 'ring' ? i / count * Math.PI * 2 : a * Math.PI * 2;
+      const reach = kind === 'ring' ? 27 : (willow ? 27 : 35) * Math.sqrt(b) * 0.92 + 3;
+      [dx, dy] = [Math.cos(angle) * reach, Math.sin(angle) * reach * (kind === 'ring' ? 0.5 + (seed % 5) * 0.1 : 1)];
+    }
+    const end = life * (picture ? 0.9 + c * 0.1 : 0.65 + c * 0.35);
+    if (t > end) continue;
+    const trail = willow ? 9 : picture ? 1 : 5;
+    for (let step = 0; step < trail; step++) {
+      const back = t - step * 0.055;
+      if (back < 0) break;
+      const out = step ? 1 - Math.exp(-back * 3.4) : spread;
+      const drop = back * back * (willow ? 6.5 : picture ? 1.2 : 3.4);
+      const left = 1 - t / end;
+      const twinkle = kind === 'crackle' && t > 0.7 ? (Math.sin(t * 9 + i * 2.4) > 0 ? 1 : 0.25) : 1;
+      ctx.globalAlpha = Math.min(1, left * 2.2) * (1 - step / trail) * twinkle;
+      ctx.fillStyle = t < 0.16 ? colors[0] : step || t > end * 0.55 ? colors[2] : colors[i % 5 ? 1 : 0];
+      pixel(rocket.x + dx * out * size, rocket.y + dy * out * size + drop, !step && t < (picture ? 1.7 : willow ? 0.5 : 0.9) ? 2 : 1);
+    }
+  }
+}
+
+// Big numbers made of sparks, with a dark edge so they stay readable in front of the moon.
+function drawSparkText(text, scale, y, alpha, scatter) {
+  const left = 236 - (text.length * 4 - 1) * scale / 2;
+  const dots = [...text].flatMap((digit, place) => [...studyDigits[digit]].flatMap((dot, i) => {
+    if (dot !== '#') return [];
+    const noise = spotNoise(place * 31 + i, 7);
+    return [[left + (place * 4 + i % 3) * scale + (noise - 0.5) * scatter * 40, y + Math.floor(i / 3) * scale + scatter * scatter * 14 * noise, noise]];
+  }));
+  ctx.globalAlpha = alpha * 0.6 * clamp(1 - scatter * 2, 0, 1);
+  ctx.fillStyle = '#120f2c';
+  for (const [x, top] of dots) ctx.fillRect(Math.round(x) - 2, Math.round(top) - 2, scale + 3, scale + 3);
+  for (const [x, top, noise] of dots) {
+    const shine = 0.5 + 0.5 * Math.sin(time * 7 + noise * 40);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = noise > 0.5 ? '#ffd25e' : '#ffb14e';
+    const size = Math.max(1, Math.round((scale - 1) * (1 - scatter * 1.6)));
+    ctx.fillRect(Math.round(x), Math.round(top), size, size);
+    ctx.globalAlpha = alpha * (0.4 + shine * 0.6);
+    ctx.fillStyle = '#fff6d8';
+    if (size > 2) ctx.fillRect(Math.round(x) + 1, Math.round(top) + 1, size - 2, size - 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFireworks() {
+  updateFireworks();
+  const since = sinceMidnight();
+  if (since === null && !fireworks.rockets.length) return;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const rocket of fireworks.rockets) drawRocket(rocket);
+  ctx.globalCompositeOperation = 'source-over';
+  fireworks.rockets = fireworks.rockets.filter((rocket) => time - rocket.started < rocketRise + 3);
+  ctx.globalAlpha = 1;
+  if (since === null) return;
+  const count = settings.specialDays === 5 ? 5 : 10;
+  if (since >= -count && since < 0) {
+    const left = Math.ceil(-since);
+    const beat = 1 - (-since - Math.floor(-since));
+    drawSparkText(String(left), 9, 72, clamp((1 - beat) * 3, 0, 1) * clamp(beat * 8, 0.2, 1), beat > 0.75 ? (beat - 0.75) * 2 : 0);
+  } else if (since >= 0.3 && since < 11) {
+    const gone = clamp((since - 8) / 3, 0, 1);
+    drawSparkText(String(fireworks.year), 7, 74, clamp((since - 0.3) * 2, 0, 1) * (1 - gone), gone * 1.5);
+  }
+}
+
+// Their colours on the lake.
+function drawFireworksOnLake() {
+  for (const rocket of fireworks.rockets) {
+    if (!rocket.boomed) continue;
+    const t = time - rocket.boomedAt;
+    const shine = clamp(1 - t / 2.2, 0, 1) * Math.min(1, t * 8);
+    if (shine <= 0) continue;
+    for (let i = 0; i < 34; i++) {
+      const depth = i / 34;
+      const y = WATERLINE + 4 + Math.floor(depth * 60);
+      const x = rocket.x + Math.sin(i * 7.3 + rocket.seed) * (7 + depth * 20) + Math.sin(time * 2 + y * 0.5) * 3;
+      if (!isWaterAt(Math.round(x), y)) continue;
+      ctx.globalAlpha = shine * 0.85 * (1 - depth * 0.7) * (0.6 + 0.4 * Math.sin(time * 4 + i));
+      ctx.fillStyle = rocket.colors[1 + i % 2];
+      ctx.fillRect(Math.round(x), y, 3 + i % 5, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 // Clicking him while he stargazes sends one very bright shooting star across the whole sky.
 const greatMeteorSeconds = 2.1;
 const greatMeteor = { started: -Infinity, y: 0, drop: 0, kind: 'star', seconds: greatMeteorSeconds };
@@ -4897,7 +5097,9 @@ function nextWeather() {
 }
 
 function updateWeather(delta) {
-  if (settings.weather > 0) {
+  if (showTonight() && settings.weather === 0) {
+    Object.assign(weather, { kind: 'clear', next: time + 900, hurry: time + 60 });
+  } else if (settings.weather > 0) {
     weather.kind = ['clear', 'rain', 'snow', 'fog'][settings.weather - 1];
     weather.next = time + 120;
   } else if (time > weather.next) {
@@ -5203,7 +5405,7 @@ function drawSnowyBeanie() {
 // ---- Settings. Lively calls this once for every setting when the wallpaper starts, and again whenever one is changed.
 // Anything out of range is ignored or pulled back into range, so a broken settings file cannot break the picture.
 const settingRules = {
-  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 4], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], specialDays: ['specialDays', 0, 4],
+  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 4], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], specialDays: ['specialDays', 0, 5],
   poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30],
 };
 
@@ -5377,6 +5579,7 @@ function nextGuestPose() {
   if (study.stage === 'focus') return guestPoses.indexOf('laptop');
   if (guestRotation.wish) return guestPoses.indexOf(guestRotation.wish);
   if (guestRotation.asked) return (guestRotation.index + 1) % guestPoses.length;
+  if (showTonight()) return guestPoses.indexOf('stars');
   if (guestLateNight()) return guestPoses.indexOf('nap');
   if (music.playing) return guestPoses.indexOf('guitar');
   if ((aurora.amount > 0.5 || showerTonight()) && guestPoses[guestRotation.index] !== 'stars') return guestPoses.indexOf('stars');
@@ -6120,7 +6323,7 @@ function updateFestive() {
   if (key === festive.key) return;
   festive.key = key;
   const birthday = birthdayParts();
-  const choice = settings.specialDays; // 0 by the calendar, 1 never, 2 lights, 3 pumpkin, 4 cake
+  const choice = settings.specialDays; // 0 by the calendar, 1 never, 2 lights, 3 pumpkin, 4 cake, 5 fireworks
   festive.lights = choice === 2 || (choice === 0 && (month === 12 || (month === 1 && day === 1)));
   festive.pumpkin = choice === 3 || (choice === 0 && month === 10 && day >= 20);
   festive.cake = choice === 4 || (choice === 0 && Boolean(birthday) && birthday.day === day && birthday.month === month);
@@ -6280,11 +6483,13 @@ function paint(delta) {
   drawOvercast();
   drawMeteors();
   drawGreatMeteor();
+  drawFireworks();
   if (guest.action === 'gaze' && starsAreOut()) drawConstellation(ctx, guest.shape, time - guest.actionStarted);
   ctx.drawImage(litScenery.canvas, 0, 0);
   drawSnow(farSnow);
   drawWater(time);
   drawAuroraOnLake();
+  drawFireworksOnLake();
   drawRainOnLake();
   inThisLight(drawDeer);
   inThisLight(() => rider.draw(ctx, time, pointer));
@@ -6393,6 +6598,7 @@ canvas.addEventListener('pointerdown', (event) => {
   } else if (isSkyAt(x, y)) {
     const onMoon = heavens.targetAt(x, y, time) === 'moon';
     if (overBalloon(x, y)) balloon.flame = time;
+    else if (sinceMidnight() > 0 && !heavens.targetAt(x, y, time)) launchRocket(x, y);
     else if (!heavens.click(x, y, time) && starsAreOut()) addMeteor(x - 17, y - 6);
     if (onMoon && !overBalloon(x, y)) clickMoon();
   }
