@@ -1704,7 +1704,7 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
     arm([[325, 202], [328, 205], [328, 208]], farSleeve, '#ac745a');
     sprite(seatedGuestSprites.backTorso, backX, backY);
     arm([[315, 202], [312, 206], [312, 210]], nearSleeve, '#be895f');
-    sprite(seatedGuestSprites.backHead, backX, backY - 11 + breath);
+    sprite(guestSkyHead(), backX, backY - 11 + breath);
     // The lantern beside him warms his left side.
     ctx.globalAlpha = 0.4;
     rect(311, 205, 1, 5, '#f2c38a');
@@ -2473,6 +2473,89 @@ function drawGuestCatch(ctx, time, look, t, colors) {
   for (const [moment, x, , drops] of guestCatchSplashes) if (drops) drawDroplets(x, water, t - moment);
 }
 
+// Watching the shooting star from behind: his head turns with it, from far left to far right.
+const guestSkyHeads = (() => {
+  const farLeft = [
+    '.....ooooo.....',
+    '...ooCCccroo...',
+    '..oWwcCccrcro..',
+    '.oWwwgCcrccrro.',
+    '.gGWwpgCrccrco.',
+    'oeGwwsgCcrcrrro',
+    'oWwwmsbCcrrrrro',
+    'obbmbbbrrrruuuo',
+    'obbbbbbcrrurrro',
+    '.obbbbccrcruuo.',
+    '..oobbrccuroo..',
+    '..oHooooooono..',
+    '..opHppppnnno..',
+  ];
+  const left = [
+    '.....ooooo.....',
+    '...ooCCCcroo...',
+    '..oCcCCccrcco..',
+    '.oWwCcCccrccco.',
+    '.gGpCCrccrccro.',
+    'oWwpCccrcrcrrro',
+    'obwpCcccrrrrrro',
+    'obbprrrrrqruuuo',
+    'oobrccccrrurrro',
+    '.oCccccrcrruro.',
+    '..ooccrccuroo..',
+    '..oHooooooono..',
+    '..opHppppnnno..',
+  ];
+  const middle = [
+    '.....ooooo.....',
+    '...ooCccrroo...',
+    '..oCCccrccrro..',
+    '.oCCcrccrcrrro.',
+    '.oCccrccrccrro.',
+    'oCccrccrccrcrro',
+    'oCcrccrrrccrrro',
+    'occrrcrqrcrrruo',
+    'ocrccrcrcrrcruo',
+    '.ocrccrcrcruuo.',
+    '..ooccrccuroo..',
+    '..oHooooooono..',
+    '..opHppppnnno..',
+  ];
+  // Mirrors a head but keeps the light on its left side. The collar stays as it is.
+  function mirror(rows) {
+    const shades = 'Ccru';
+    return rows.map((row, y) => (y > 10 ? row : [...row].reverse().map((key, x) => {
+      if (key === 'W') return 'w';
+      if (key === 'w') return 'm';
+      const shade = shades.indexOf(key);
+      if (shade < 0) return key;
+      return shades[clamp(shade + (x < 5 ? -1 : x > 9 ? 1 : 0), 0, 3)];
+    }).join('')));
+  }
+  const compile = seatedGuestSprites.compile;
+  return {
+    farLeft: compile(farLeft), middle: compile(middle), right: compile(mirror(left)), farRight: compile(mirror(farLeft)),
+  };
+})();
+
+// How long he watches, measured in crossings of the sky: he looks after it for a moment once it is gone.
+const guestWatchLength = 1.46;
+
+function guestWatchingStar() {
+  return (time - greatMeteor.started) / greatMeteorSeconds < guestWatchLength;
+}
+
+// The star passes over him at about 0.6 of its way.
+function guestSkyHead() {
+  const way = (time - greatMeteor.started) / greatMeteorSeconds;
+  if (way < 0.05 || way >= guestWatchLength) return seatedGuestSprites.backHead;
+  if (way < 0.32) return guestSkyHeads.farLeft;
+  if (way < 0.52) return seatedGuestSprites.backHead;
+  if (way < 0.7) return guestSkyHeads.middle;
+  if (way < 0.84) return guestSkyHeads.right;
+  if (way < 1.3) return guestSkyHeads.farRight;
+  return way < 1.38 ? guestSkyHeads.right : guestSkyHeads.middle;
+}
+
 
 function createFarRider() {
   const originX = 179;
@@ -3113,7 +3196,8 @@ function updateGuest(delta) {
     if (age >= guestActionSeconds[guest.action]) guest.action = null;
   }
 
-  if (!guestMoving() && !guest.throwing && !guest.action && time - guestRotation.since > guestPoseSeconds) {
+  if (!guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar()
+    && time - guestRotation.since > guestPoseSeconds) {
     guestRotation.moveStarted = time;
   }
   if (guestMoving() && time - guestRotation.moveStarted >= guestTransitionSeconds(nextGuestPose())) {
