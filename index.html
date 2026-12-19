@@ -1838,7 +1838,7 @@ function drawOriginalFace(ctx, headX, faceY, time, look, eyesClosed = false) {
 // pose: 'stand', 'mug', 'stars', 'fishing' or 'guitar'. gesture is the click reaction in progress
 // ('skip', 'sip', 'catch' or 'strum') and progress runs from 0 to 1 while it plays.
 function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose = 'stand') {
-  if (gesture === 'wave' || gesture === 'yawn') {
+  if ((gesture === 'wave' || gesture === 'yawn') && pose !== 'boat') {
     drawGuestAside(ctx, time, pose, gesture, progress * guestActLengths[gesture]);
     return;
   }
@@ -2555,6 +2555,7 @@ const guestPoseMoves = {
   stars: { place: 'planks', enter: [], leave: [] },
   telescope: { place: 'lookout', enter: [['scene', 2.8, 0, 1, 'telescope']], leave: [['scene', 2.2, 1, 0, 'telescope']] },
   painting: { place: 'lookout', enter: [['scene', 3.2, 0, 1, 'painting']], leave: [['scene', 2.4, 1, 0, 'painting']] },
+  boat: { place: 'edge', enter: [['scene', 11, 0, 1, 'boat']], leave: [['scene', 9.5, 1, 0, 'boat']] },
   fishing: { place: 'seat', enter: [['fetch', 2.2, 0, 1, 'fishing']], leave: [['fetch', 1.8, 1, 0, 'fishing']] },
   marshmallow: { place: 'seat', enter: [['scene', 4.2, 0, 1, 'marshmallow']], leave: [['scene', 3, 1, 0, 'marshmallow']] },
   guitar: { place: 'seat', enter: [['fetch', 1.9, 0, 1, 'guitar']], leave: [['fetch', 1.6, 1, 0, 'guitar']] },
@@ -2880,7 +2881,7 @@ function guestSkyHead() {
 // The newer poses. Each scene describes him for one moment: ready runs from 0 (nothing in his hands) to 1
 // (settled), and while a click reaction plays, act names it and t is its age in seconds. The way into a pose
 // and the pose itself are the same drawing, so they always join up.
-const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, paint: 5.6, wave: 2.8, yawn: 2.8 };
+const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, paint: 5.6, shoal: 8, wave: 2.8, yawn: 2.8 };
 const guestSeat = { x: 310, y: 204, leftFoot: 225, rightFoot: 225 };
 const guestMarshmallow = { startedAt: 0 };
 
@@ -3059,6 +3060,153 @@ function drawConstellation(ctx, shape, t) {
 }
 
 // Each scene returns a figure for drawFrontGuest, or draws him itself and returns nothing.
+// ---- The rowing boat. It is tied up beside the dock until he takes it out; then he drifts on the lake with a lantern.
+// Positions are in the same coordinates as he is: x is the middle of the boat, y is where it meets the water.
+const boatHome = [363, 235];
+const boat = { x: boatHome[0], y: boatHome[1], drift: 0, stroke: 0, rowing: false };
+
+function boatWeather() {
+  return weather.rain < 0.05 && weather.snow < 0.05 && !weather.stormy;
+}
+
+function poseSuits(name) {
+  if (name === 'boat') return boatWeather();
+  return name !== 'painting' || weather.rain < 0.3;
+}
+
+function boatIsOut() {
+  const move = guestCurrentMove();
+  return move ? move.thing === 'boat' : guestPoses[guestRotation.index] === 'boat';
+}
+
+function overMooredBoat(x, y) {
+  return !boatIsOut() && Math.abs(x - guestOffset.x - boatHome[0]) < 20 && y - guestOffset.y > boatHome[1] - 9 && y - guestOffset.y < boatHome[1] + 5;
+}
+
+// The oars leave rings on the water, and so does the hull now and then.
+function updateBoat() {
+  if (!boatIsOut()) {
+    boat.rowing = false;
+    return;
+  }
+  const strokes = Math.floor(time / (boat.rowing ? 1.5 : 6));
+  if (strokes === boat.stroke) return;
+  boat.stroke = strokes;
+  for (const side of boat.rowing ? [-1, 1] : [strokes % 2 ? 1 : -1]) {
+    const x = boat.x + guestOffset.x + side * 23;
+    if (isWaterAt(x, boat.y + 4)) addRipple(x, boat.y + guestOffset.y + 3, boat.rowing ? 0.4 : 0.25);
+  }
+}
+
+// The far side of the boat, behind him.
+function drawBoatBack(ctx, x, y) {
+  const { rect } = guestBrush(ctx);
+  for (let dx = -18; dx <= 18; dx++) {
+    const rise = Math.round((Math.abs(dx) / 20) ** 3 * 4);
+    rect(x + dx, y - 9 - rise, 1, 6 + rise, '#241b22');
+    rect(x + dx, y - 8 - rise, 1, 1, '#a87448');
+    rect(x + dx, y - 7 - rise, 1, 4 + rise, '#4f3129');
+  }
+}
+
+function drawBoatFront(ctx, x, y) {
+  const { rect } = guestBrush(ctx);
+  // Its reflection: the same colours, broken up by the water.
+  for (let row = 0; row < 6; row++) {
+    ctx.globalAlpha = 0.34 - row * 0.05;
+    const half = 17 - row * 2;
+    rect(x - half + Math.sin(time * 1.8 + row * 1.4) * 1.5, y + 3 + row, half * 2, 1, row % 3 === 1 ? '#c9b08a' : '#3c2530');
+  }
+  ctx.globalAlpha = 1;
+  for (let dx = -21; dx <= 21; dx++) {
+    const far = Math.abs(dx) / 21;
+    const top = y - 6 - Math.round(far ** 3 * 5);
+    const bottom = y + 2 - Math.round(far ** 3 * 7);
+    rect(x + dx, top - 1, 1, bottom - top + 2, '#241b22');
+    if (Math.abs(dx) === 21) continue;
+    rect(x + dx, top, 1, 1, '#e0ae72');
+    if (bottom - top > 1) rect(x + dx, top + 1, 1, bottom - top - 1, '#2f7f86');
+    if (bottom - top > 3) rect(x + dx, top + 1, 1, 2, '#f0e4cb');
+    if (bottom - top > 5) rect(x + dx, bottom - 2, 1, 2, '#22606b');
+  }
+  ctx.globalAlpha = 0.5;
+  rect(x - 18, y + 2, 36, 1, '#bcd9e4');
+  ctx.globalAlpha = 1;
+}
+
+// A lantern on a little pole at the front, with its light on the water.
+function drawBoatLantern(ctx, x, y) {
+  const { rect } = guestBrush(ctx);
+  rect(x - 18, y - 24, 2, 15, '#241b22');
+  rect(x - 17, y - 24, 1, 15, '#8a6040');
+  rect(x - 22, y - 25, 6, 1, '#241b22');
+  const swing = Math.round(Math.sin(time * 1.3) * 0.8);
+  const left = x - 23 + swing;
+  ctx.globalAlpha = 0.13 * light.lantern;
+  drawEllipsePixels(ctx, left + 2, y - 21, 11, 10, '#ffbe62');
+  ctx.globalAlpha = 0.2 * light.lantern;
+  drawEllipsePixels(ctx, left + 2, y - 21, 6, 6, '#ffd48a');
+  for (let row = 0; row < 12; row++) {
+    ctx.globalAlpha = (0.5 - row * 0.035) * light.lantern;
+    const half = 1 + Math.abs(Math.sin(time * 2.3 + row * 1.9)) * 3.2;
+    rect(left + 2 - half + Math.sin(time * 1.6 + row) * 1.4, y + 3 + row, half * 2, 1, '#ffc56e');
+  }
+  ctx.globalAlpha = 1;
+  rect(left, y - 24, 5, 7, '#241b22');
+  rect(left + 1, y - 23, 3, 5, light.lantern > 0.3 ? '#ffb84d' : '#8fb3bd');
+  rect(left + 2, y - 22, 1, 3, light.lantern > 0.3 ? '#fff3c4' : '#d5e8ec');
+}
+
+function drawMooredBoat() {
+  if (boatIsOut()) return;
+  const bob = Math.round(Math.sin(time * 1.1) * 0.6);
+  const [x, y] = boatHome;
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  const { rect, stroke } = guestBrush(ctx);
+  stroke([[x - 19, y - 9 + bob], [x - 30, y - 5], [x - 42, y - 13]], 1, '#c9b08a');
+  drawBoatBack(ctx, x, y + bob);
+  // Its oars lie inside.
+  stroke([[x - 12, y - 9 + bob], [x + 16, y - 11 + bob]], 1, '#d9a468');
+  rect(x + 14, y - 13 + bob, 5, 2, '#d9a468');
+  drawBoatFront(ctx, x, y + bob);
+  drawBoatLantern(ctx, x, y + bob);
+  ctx.restore();
+}
+
+// Glowing fish that come up when he is clicked, and swim rings around the boat. behind picks the half farther away.
+function drawShoal(ctx, t, behind) {
+  const { rect } = guestBrush(ctx);
+  const amount = guestPulse(t, 0.2, guestActLengths.shoal, 1.3);
+  if (amount <= 0) return;
+  const colors = ['#8ff5ff', '#b6ffd9', '#ffe9a0', '#c9b8ff'];
+  for (let i = 0; i < 12; i++) {
+    const ring = i % 2;
+    const angle = t * (ring ? -0.85 : 1.1) + i * Math.PI / 6;
+    const depth = Math.sin(angle);
+    if (depth < 0 !== behind) continue;
+    const width = (ring ? 38 : 29) * mix(1.5, 1, amount);
+    const x = boat.x + Math.cos(angle) * width;
+    const y = boat.y + 2 + depth * (ring ? 11 : 7);
+    if (!isWaterAt(x + guestOffset.x, y + guestOffset.y)) continue;
+    const way = Math.sign(-Math.sin(angle) * (ring ? -1 : 1)) || 1;
+    ctx.globalAlpha = amount * 0.2;
+    drawEllipsePixels(ctx, x, y, 5, 2, colors[i % 4]);
+    ctx.globalAlpha = amount * 0.9;
+    rect(x - 2, y, 4, 1, colors[i % 4]);
+    rect(x - way * 3, y - (Math.sin(time * 12 + i) > 0 ? 1 : 0), 1, 2, colors[i % 4]);
+    rect(x + way, y, 1, 1, '#ffffff');
+  }
+  // Sparks rise from the water around him.
+  for (let i = 0; i < 9; i++) {
+    const age = (t * 0.42 + i / 9) % 1;
+    if ((i % 2 === 0) !== behind) continue;
+    ctx.globalAlpha = amount * Math.sin(age * Math.PI) * 0.9;
+    rect(boat.x + Math.cos(i * 2.4) * 32 + Math.sin(age * 5 + i) * 2, boat.y + Math.sin(i * 2.4) * 8 - age * 22, 1, 1, colors[i % 4]);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // ---- Painting. He paints what is really there: a small copy of the sky and the lake as they look at that moment, which
 // appears on his canvas stroke by stroke.
 const easelSeconds = 80;
@@ -3459,6 +3607,63 @@ const guestScenes = {
     });
   },
 
+  // In the rowing boat. ready 0 to 1 is the way out: the boat comes to the dock, he hops in and rows off; backwards, he
+  // comes home. Click: glowing fish swim rings around the boat.
+  boat(ctx, time, ready, act, t) {
+    const { rect, stroke } = guestBrush(ctx);
+    const landing = [318, 237];
+    const fetch = guestEase(guestPhase(ready, 0, 0.13));
+    const trip = guestEase(guestPhase(ready, 0.27, 1));
+    if (ready === 1) boat.drift = Math.sin((time - guestRotation.since) * 0.11) * 13;
+    else if (guestRotation.next !== null && guestPoses[guestRotation.next] === 'boat') boat.drift = 0;
+    const hop = guestPhase(ready, 0.14, 0.22);
+    const x = Math.round(mix(mix(boatHome[0], landing[0], fetch), 232, trip) + boat.drift * trip);
+    const dip = ready > 0.21 && ready < 0.25 ? 1 : 0;
+    const y = Math.round(mix(mix(boatHome[1], landing[1], fetch), 227, trip) + Math.sin(time * 1.1) * 0.6) + dip;
+    Object.assign(boat, { x, y, rowing: ready > 0.27 && ready < 1 });
+    const beat = boat.rowing ? time * Math.PI * 2 / 1.5 : 0;
+    const pull = boat.rowing ? Math.sin(beat) : 0;
+    const lift = boat.rowing ? Math.max(0, Math.cos(beat)) : 0;
+
+    if (act === 'shoal') drawShoal(ctx, t, true);
+    drawBoatBack(ctx, x, y);
+    const standing = hop < 1;
+    const jump = Math.sin(hop * Math.PI) * 9;
+    const drawOars = (at, arms) => {
+      for (const [side, hand] of [[-1, arms.near[2]], [1, arms.far[2]]]) {
+        const [hx, hy] = at(hand);
+        const blade = boat.rowing ? [x + side * (24 - pull * 2), y + 3 - lift * 7] : [x + side * 25, y - 7];
+        const grip = boat.rowing ? [hx, hy] : [x + side * 11, y - 8];
+        stroke([grip, blade], 1, '#d9a468');
+        stroke([blade, [blade[0] + side * 4, blade[1] + (boat.rowing ? 1 : 0)]], 2, '#e8c08a');
+      }
+    };
+    const waving = act === 'wave' ? guestEase(guestPulse(t, 0.35, guestActLengths.wave, 0.35)) : 0;
+    const row = { near: [[1, 3], [-4, 7], [0, 9 - pull * 2]], far: [[13, 3], [18, 7], [14, 9 - pull * 2]] };
+    const rest = { near: [[1, 3], [-2, 8], [4, 10]], far: [[13, 3], [16, 8], [10, 10]] };
+    const arms = standing ? guestArms.side : boat.rowing ? row : rest;
+    const near = arms.near.map((joint, i) => joint.map((value, k) => mix(value, [[1, 3], [-4, 0], [-5 + Math.sin(t * 11) * 2, -7]][i][k], waving)));
+    const bodyY = standing ? mix(195, y - 20, hop) - jump : y - 20 + (pull > 0.4 ? 1 : 0);
+    const gazing = ready === 1 && !act && light.night > 0.5 && time % 17 < 8;
+    const amazed = act === 'shoal' && t > 0.6 && t < 7;
+    drawFrontGuest(ctx, time, {
+      x: standing ? mix(310, x - 8, hop) : x - 8, y: bodyY, near, far: arms.far,
+      leftFoot: standing ? mix(217, y - 1, hop) - jump : y - 1, rightFoot: standing ? mix(217, y - 1, hop) - jump : y - 1,
+      look: amazed ? Math.round(Math.sin(t * 1.6)) : waving ? -1 : boat.rowing ? (trip < 0.5 ? 0 : -1) : gazing ? -1 : guest.look,
+      nod: gazing ? -1 : amazed ? 1 : 0,
+      eyes: amazed ? 'wonder' : null, mouth: amazed || waving > 0.5 || gazing ? 'smile' : null,
+    });
+    drawBoatFront(ctx, x, y);
+    if (!standing) drawOars(([px, py]) => [x - 8 + px, bodyY + py], { near, far: arms.far });
+    drawBoatLantern(ctx, x, y);
+    if (boat.rowing) {
+      ctx.globalAlpha = 0.4;
+      for (const side of [-1, 1]) rect(x + side * 22 - 2, y + 4, 5, 1, '#d5e8f0');
+      ctx.globalAlpha = 1;
+    }
+    if (act === 'shoal') drawShoal(ctx, t, false);
+  },
+
   // Painting the lake. Click: he finishes in a flurry, the picture sparkles, and he starts another.
   painting(ctx, time, ready, act, t) {
     const { rect, stroke } = guestBrush(ctx);
@@ -3713,7 +3918,7 @@ const catSpots = { step: [376, 199], beside: [336, 207], porch: [342, 201], corn
 // Where it likes to be for each pose, and what it does there.
 const catHabits = {
   stand: ['porch', 'sit'], mug: ['beside', 'sit'], cat: ['beside', 'sit'], stars: ['beside', 'back'],
-  telescope: ['beside', 'back'], painting: ['beside', 'back'], fishing: ['corner', 'watch'], marshmallow: ['beside', 'sit'], guitar: ['corner', 'sit'],
+  telescope: ['beside', 'back'], painting: ['beside', 'back'], boat: ['corner', 'sit'], fishing: ['corner', 'watch'], marshmallow: ['beside', 'sit'], guitar: ['corner', 'sit'],
   reading: ['beside', 'curl'], laptop: ['beside', 'sit'], nap: ['beside', 'curl'],
 };
 const dockCat = { x: 0, y: 0, spot: 'beside', habit: 'sit', nextHabit: null, settleAt: 0, route: [], pettedAt: -Infinity };
@@ -3984,7 +4189,7 @@ function drawLapCat(ctx, time, x, y, fussed) {
 // On the corner it sits nearer to us than he does, except while a fish on the line swings past its nose.
 function catInFront() {
   const age = guest.action === 'catch' ? time - guest.actionStarted : 0;
-  return dockCat.y > 214 && !(age > 3 && age < 4.5);
+  return dockCat.y > 214 && !(age > 3 && age < 4.5) && !boatIsOut();
 }
 
 function drawCat(front) {
@@ -4081,7 +4286,7 @@ function drawRestingCat(habit) {
 
     const content = fussed || groom || (eating && Math.sin(time * 1.1) > 0.2);
     const gaze = content ? 0 : dancing ? Math.sign(Math.round(dancer / 8)) : prey ? Math.sign(prey.x - x) : batting ? -1
-      : mouse ? (Math.abs(mouse[0]) < 6 ? 0 : Math.sign(mouse[0])) : pose === 'guitar' || eager || Math.sin(time * 0.37) > 0.5 ? -1 : 0;
+      : mouse ? (Math.abs(mouse[0]) < 6 ? 0 : Math.sign(mouse[0])) : pose === 'guitar' || pose === 'boat' || eager || Math.sin(time * 0.37) > 0.5 ? -1 : 0;
     const up = !content && (tempted || dancing || prey || (mouse && mouse[1] < -14)) ? 1 : 0;
     const shut = content || (!jumpy && (time + 1.4) % 4.8 > 4.62);
     rect(left + 5 + gaze, top + 5 - up, 1, 1, palette.p);
@@ -4973,13 +5178,13 @@ const guestOffset = { x: cabinX(321) - 321, y: cabinY(198) - 212 };
 const pebbleThrowDuration = 1.78;
 const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: null, actionStarted: 0, splashes: 0, catchColors: null, shape: 0 };
 // He changes what he is doing every few minutes, moving from one pose to the next.
-const guestPoses = ['stand', 'mug', 'cat', 'stars', 'telescope', 'painting', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop', 'nap'];
+const guestPoses = ['stand', 'mug', 'cat', 'stars', 'telescope', 'painting', 'fishing', 'boat', 'marshmallow', 'guitar', 'reading', 'laptop', 'nap'];
 // What suits each time of day. At night he does everything.
 const posesByLight = {
   night: guestPoses,
   dawn: ['painting', 'mug', 'cat', 'stand', 'fishing'],
-  day: ['fishing', 'reading', 'stars', 'laptop', 'telescope', 'nap', 'painting', 'cat', 'stand', 'mug'],
-  sunset: ['painting', 'guitar', 'marshmallow', 'stand', 'stars', 'cat', 'mug'],
+  day: ['fishing', 'boat', 'reading', 'stars', 'laptop', 'telescope', 'nap', 'painting', 'cat', 'stand', 'mug'],
+  sunset: ['painting', 'boat', 'guitar', 'marshmallow', 'stand', 'stars', 'cat', 'mug'],
 };
 
 function phaseNow() {
@@ -6427,6 +6632,7 @@ function overGuest(x, y) {
   const pose = guestPoses[guestRotation.index];
   if (pose === 'stand') return spriteX >= 310 && spriteX <= 333 && spriteY >= 176 && spriteY <= 213;
   if (pose === 'telescope') return spriteX >= 295 && spriteX <= 330 && spriteY >= 173 && spriteY <= 212;
+  if (pose === 'boat') return Math.abs(spriteX - boat.x) < 21 && spriteY > boat.y - 34 && spriteY < boat.y + 5;
   if (pose === 'painting') return spriteX >= 287 && spriteX <= 331 && spriteY >= 173 && spriteY <= 212;
   if (pose === 'marshmallow' && spriteX >= 291 && spriteX < 305 && spriteY >= 198 && spriteY <= 217) return true;
   if (pose === 'stars') return spriteX >= 308 && spriteX <= 332 && spriteY >= 185 && spriteY <= 213;
@@ -6442,12 +6648,16 @@ function guestMoving() {
 function nextGuestPose() {
   if (study.stage === 'focus') return guestPoses.indexOf('laptop');
   if (guestRotation.wish) return guestPoses.indexOf(guestRotation.wish);
-  if (guestRotation.asked) return (guestRotation.index + 1) % guestPoses.length;
+  if (guestRotation.asked) {
+    let next = (guestRotation.index + 1) % guestPoses.length;
+    while (!poseSuits(guestPoses[next])) next = (next + 1) % guestPoses.length;
+    return next;
+  }
   if (showTonight()) return guestPoses.indexOf('stars');
   if (guestLateNight()) return guestPoses.indexOf('nap');
   if (music.playing) return guestPoses.indexOf('guitar');
   if ((aurora.amount > 0.5 || showerTonight()) && guestPoses[guestRotation.index] !== 'stars') return guestPoses.indexOf('stars');
-  const choices = posesByLight[phaseNow()];
+  const choices = posesByLight[phaseNow()].filter((name) => poseSuits(name) || name === guestPoses[guestRotation.index]);
   return guestPoses.indexOf(choices[(choices.indexOf(guestPoses[guestRotation.index]) + 1) % choices.length]);
 }
 
@@ -6505,7 +6715,7 @@ function clickGuest() {
   else {
     guest.action = {
       mug: 'sip', fishing: 'catch', guitar: 'strum', marshmallow: 'toast', reading: 'page',
-      laptop: 'code', cat: 'pet', nap: 'wake', telescope: 'gaze', painting: 'paint',
+      laptop: 'code', cat: 'pet', nap: 'wake', telescope: 'gaze', painting: 'paint', boat: 'shoal',
     }[pose];
     guest.actionStarted = time;
     guest.splashes = 0;
@@ -6531,7 +6741,7 @@ function updateGuest(delta) {
   const x = pointer.x - guestOffset.x;
   const y = pointer.y - guestOffset.y;
   const pose = guestPoses[guestRotation.index];
-  const [faceX, faceY] = pose === 'stand' ? [321, 188] : [317, 199];
+  const [faceX, faceY] = pose === 'stand' ? [321, 188] : pose === 'boat' ? [boat.x, boat.y - 25] : [317, 199];
   const nearby = !['stars', 'telescope', 'painting', 'nap'].includes(pose) && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
   const guestHere = cowboyAt()?.sit === 1 && Math.sin(time * 0.4) > -0.1;
   const look = nearby ? clamp((x - faceX) / 14, -1, 1) : guestHere ? 1 : music.playing && pose === 'guitar' ? Math.sin(time * 2.6) * 0.8 : 0;
@@ -6555,6 +6765,7 @@ function updateGuest(delta) {
 
   const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
   const company = riderVisit.started !== null;
+  if (pose === 'boat' && !guestRotation.wish && !boatWeather()) guestRotation.wish = 'mug';
   if (free && !company && (guestRotation.wish || time - guestRotation.since > settings.poseMinutes * 60)) {
     startGuestMove();
   } else if (free && pose === 'painting' && time - easel.startedAt > easelSeconds + 14) {
@@ -6574,6 +6785,7 @@ function updateGuest(delta) {
     if (arrived === 'painting') newCanvas();
     if (random() < 0.4 && riderCanVisit()) startRiderVisit();
   }
+  updateBoat();
   updateCat();
   updateCatPlay();
   updateVisitor(delta);
@@ -7384,6 +7596,7 @@ function paint(delta) {
   inThisLight(() => drawDucks(delta));
   drawSmoke(time);
   drawCabinNow();
+  inThisLight(drawMooredBoat);
   inThisLight(drawOwl);
   inThisLight(() => drawCat(false), 0.35);
   if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
@@ -7442,7 +7655,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overOwl(x, y) || overCowboy(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overCowboy(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -7472,6 +7685,9 @@ canvas.addEventListener('pointerdown', (event) => {
   } else if (overCowboy(x, y)) {
     riderVisit.tipped = time;
     waveBack();
+  } else if (overMooredBoat(x, y)) {
+    if (!guestRotation.wish && !study.stage && boatWeather()) guestRotation.wish = 'boat';
+    addRipple(x, y, 0.5);
   } else if (overDoor(x, y)) {
     clickDoor();
   } else if (overTree(x, y)) {
