@@ -3436,7 +3436,7 @@ function drawHearts(ctx, x, y, t, count, length) {
   }
 }
 
-const catSpots = { beside: [336, 207], porch: [342, 201], corner: [298, 216], behind: [317, 207] };
+const catSpots = { step: [376, 199], beside: [336, 207], porch: [342, 201], corner: [298, 216], behind: [317, 207] };
 // Where it likes to be for each pose, and what it does there.
 const catHabits = {
   stand: ['porch', 'sit'], mug: ['beside', 'sit'], cat: ['beside', 'sit'], stars: ['beside', 'back'],
@@ -3760,8 +3760,11 @@ function createFarRider() {
   let hoveredAt = -Infinity;
   let greetedAt = -Infinity;
 
+  // How far he has ridden to the right, which way he faces, and how fast the horse is trotting.
+  const travel = { x: 0, facing: 1, trot: 0, gone: false };
+
   function hit(x, y) {
-    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+    return !travel.gone && travel.x < 1 && x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
   }
 
   function poseAt(time) {
@@ -3803,14 +3806,22 @@ function createFarRider() {
       }
     }
 
+    if (travel.gone) return;
+    const stride = travel.trot ? Math.sin(time * 13) : 0;
+    const bob = travel.trot && Math.abs(stride) > 0.6 ? -1 : 0;
     ctx.save();
+    ctx.translate(Math.round(travel.x), bob);
+    if (travel.facing < 0) {
+      ctx.translate(originX * 2 + 31, 0);
+      ctx.scale(-1, 1);
+    }
     ctx.globalAlpha = 0.55;
     fill(3, 23, 23, 1, colors.o);
     fill(6, 24, 17, 1, colors.d);
     ctx.globalAlpha = 1;
 
-    sprite(hindquarters);
-    sprite(forelegs);
+    sprite(hindquarters, Math.round(stride * 1.6));
+    sprite(forelegs, Math.round(-stride * 1.6));
     sprite(tailFlick
       ? [[4, 12, 'dgs'], [3, 13, 'dgd'], [2, 14, 'dgd'], [1, 15, 'dsd'], [1, 16, 'od']]
       : [[4, 12, 'dgs'], [3, 13, 'dgd'], [3, 14, 'dgd'], [3, 15, 'dgd'], [3, 16, 'odg'], [2, 17, 'dsd'], [2, 18, 'od']]);
@@ -3862,7 +3873,7 @@ function createFarRider() {
     ctx.restore();
   }
 
-  return { draw, click, hit, bounds, poseAt };
+  return { draw, click, hit, bounds, poseAt, travel };
 }
 
 
@@ -3938,6 +3949,7 @@ const lightHours = [
 ];
 // rain, fog and snow are how much of each there is right now, from 0 to 1. cover is the snow lying on the ground.
 const weather = { kind: 'clear', next: 240, rain: 0, fog: 0, snow: 0, cover: 0 };
+const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
 // 0 follows the clock; the others hold one time of day.
@@ -4016,7 +4028,7 @@ function updateLight() {
   const [start, from] = lightHours[next - 1];
   const [end, to] = lightHours[next];
   const blend = from === to ? 0 : Math.round((hour - start) / (end - start) * 96) / 96;
-  light.windows = byHour([[0, 1], [7.5, 1], [8.1, 0], [15.8, 0], [16.2, 1], [24, 1]], hour);
+  light.windows = byHour([[0, 1], [1, 1], [1.02, 0], [5.7, 0], [5.72, 1], [7.5, 1], [8.1, 0], [15.8, 0], [16.2, 1], [24, 1]], hour);
   light.lantern = byHour([[0, 1], [7.1, 1], [7.4, 0], [16.1, 0], [16.3, 1], [24, 1]], hour);
   light.windows = Math.max(light.windows, clamp((weather.rain + weather.snow * 0.8 - 0.4) * 2, 0, 1));
   const key = `${from} ${to} ${blend}`;
@@ -4114,6 +4126,17 @@ const originalCabin = layer(drawCabin);
 const cabin = layer((painter) => {
   painter.drawImage(originalCabin, cabinX(0), cabinY(0), Math.round(WIDTH * CABIN_SCALE), Math.round(HEIGHT * CABIN_SCALE));
 });
+
+function drawLog(painter) {
+  for (const [color, x, y, width, height] of [
+    ['#1f1b28', 311, 211, 25, 7], ['#76615a', 312, 211, 21, 1], ['#604341', 312, 212, 21, 4], ['#80564b', 313, 212, 19, 1], ['#4e3737', 312, 215, 21, 2],
+    ['#4c3336', 316, 213, 5, 1], ['#4c3336', 325, 214, 6, 1], ['#a57a5e', 332, 212, 3, 5], ['#80564b', 333, 213, 1, 3],
+  ]) {
+    painter.fillStyle = color;
+    painter.fillRect(x, y, width, height);
+  }
+}
+drawLog(cabin.getContext('2d'));
 
 // Lamplight in the windows and the lantern is kept apart, so it can be switched off.
 const lampColors = new Set(['#d39052', '#ffc477', '#ffe7a3', '#e3a468', '#f7b66b', '#d69455', '#ffd486', '#ffe8a7',
@@ -4723,6 +4746,7 @@ function updateWeather(delta) {
 
 // Where the cat wants to be.
 function catPlace(pose) {
+  if (riderVisit.started !== null) return ['step', 'sit'];
   return weather.rain > 0.3 && pose !== 'cat' ? ['porch', 'curl'] : catHabits[pose];
 }
 
@@ -5083,6 +5107,10 @@ function overDoor(x, y) {
 
 // Ends his time in this pose early. If he is busy with a click reaction, he finishes that first.
 function clickDoor() {
+  if (riderVisit.started !== null) {
+    if (visitAge() > 16 && riderVisit.leaving === null) riderVisit.leaving = time;
+    return;
+  }
   if (!guestMoving()) Object.assign(guestRotation, { since: -Infinity, asked: true });
 }
 
@@ -5130,7 +5158,8 @@ function updateGuest(delta) {
   const pose = guestPoses[guestRotation.index];
   const [faceX, faceY] = pose === 'stand' ? [321, 188] : [317, 199];
   const nearby = !['stars', 'telescope', 'nap'].includes(pose) && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
-  const look = nearby ? clamp((x - faceX) / 14, -1, 1) : 0;
+  const guestHere = cowboyAt()?.sit === 1 && Math.sin(time * 0.4) > -0.1;
+  const look = nearby ? clamp((x - faceX) / 14, -1, 1) : guestHere ? 1 : 0;
   guest.look = mix(guest.look, look, 1 - Math.exp(-delta * 9));
 
   if (guest.action) {
@@ -5147,7 +5176,8 @@ function updateGuest(delta) {
   }
 
   const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
-  if (free && time - guestRotation.since > guestPoseSeconds) {
+  const company = riderVisit.started !== null;
+  if (free && !company && time - guestRotation.since > guestPoseSeconds) {
     startGuestMove();
   } else if (free && time > nextYawn) {
     nextYawn = time + 55 + random() * 60;
@@ -5160,6 +5190,7 @@ function updateGuest(delta) {
     // The float has just landed on the water.
     if (arrived === 'fishing') addRipple(283 + guestOffset.x, 234 + guestOffset.y, 0.5);
     if (arrived === 'marshmallow') guestMarshmallow.startedAt = time;
+    if (random() < 0.4 && riderCanVisit()) startRiderVisit();
   }
   updateCat();
   updateVisitor(delta);
@@ -5576,6 +5607,199 @@ function clickAnimals(x, y) {
   return false;
 }
 
+// Somebody is home: now and then a shadow passes behind the lit windows.
+const homeShadow = { started: -Infinity, next: 25, way: 1, rests: true };
+const windowStage = layer(() => {});
+
+function drawHomeShadow() {
+  if (time > homeShadow.next) {
+    Object.assign(homeShadow, { started: time, next: time + 40 + random() * 60, way: -homeShadow.way, rests: random() < 0.6 });
+  }
+  const age = time - homeShadow.started;
+  // It may stop at the left window for a look outside.
+  const along = homeShadow.rests ? guestKeys(age, [[0, [0, 0]], [2.2, [0.16, 0]], [6, [0.16, 0]], [15, [1, 0]]])[0] : age / 11;
+  if (age < 0 || along > 1 || light.windows < 0.3) return;
+  const resting = homeShadow.rests && age > 2.2 && age < 6;
+  const x = Math.round(homeShadow.way > 0 ? mix(306, 404, along) : mix(404, 306, Math.min(1, along)));
+  const y = 159 + (resting ? 0 : Math.round(Math.abs(Math.sin(age * 5)) * 1));
+  const painter = windowStage.getContext('2d');
+  painter.globalCompositeOperation = 'source-over';
+  painter.clearRect(300, 140, 110, 60);
+  painter.fillStyle = '#4a2a2c';
+  drawEllipsePixels(painter, x, y + 3, 3.4, 3.8, '#4a2a2c');
+  painter.fillRect(x - 2, y + 6, 4, 2);
+  painter.fillRect(x - 5, y + 8, 11, 22);
+  painter.fillRect(x - 4, y + 7, 9, 1);
+  painter.globalCompositeOperation = 'destination-in';
+  painter.drawImage(windowGlow, 0, 0);
+  ctx.globalAlpha = 0.72 * light.windows;
+  ctx.drawImage(windowStage, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
+// ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
+// Every time below is in seconds since he set off, or since he got up to leave.
+const cowboyDoor = [366, 198];
+const cowboySeat = [344, 208];
+
+function visitAge() {
+  return riderVisit.started === null ? -1 : time - riderVisit.started;
+}
+
+function riderCanVisit() {
+  return riderVisit.started === null && !guestMoving() && guestPoses[guestRotation.index] === 'marshmallow'
+    && light.night + light.sunset > 0.6 && weather.rain < 0.2;
+}
+
+function startRiderVisit() {
+  Object.assign(riderVisit, { started: time, leaving: null, stay: 65 + random() * 30, tipped: -Infinity });
+  sendCat('marshmallow', time + 6);
+}
+
+function updateRiderVisit() {
+  const { travel } = rider;
+  const age = visitAge();
+  if (age < 0) {
+    Object.assign(travel, { x: 0, facing: 1, trot: 0, gone: false });
+    return;
+  }
+  if (riderVisit.leaving === null) {
+    Object.assign(travel, { x: 138 * guestPhase(age, 0.8, 9.6) ** 1.15, facing: 1, trot: age > 0.8 ? 1 : 0, gone: age > 9.6 });
+    const welcome = age > 15.6 && age < 15.8;
+    if (welcome) waveBack();
+    if (age > 16 && (age > 16 + riderVisit.stay || weather.rain > 0.3)) riderVisit.leaving = time;
+    return;
+  }
+  const since = time - riderVisit.leaving;
+  if (since < 0.1) waveBack();
+  const back = guestPhase(since, 7, 16);
+  Object.assign(travel, { x: 138 * (1 - back), facing: since < 16.3 ? -1 : 1, trot: back > 0 && back < 1 ? 1 : 0, gone: since < 7 });
+  if (since > 17) {
+    riderVisit.started = null;
+    guestRotation.since = Math.max(guestRotation.since, time - guestPoseSeconds + 25);
+    sendCat(guestPoses[guestRotation.index], time);
+  }
+}
+
+// Where he is between the door and the fire. sit goes from 0 to 1 as he sits down.
+function cowboyAt() {
+  const age = visitAge();
+  if (age < 10.4) return null;
+  const since = riderVisit.leaving === null ? -1 : time - riderVisit.leaving;
+  const walked = since < 0 ? guestPhase(age, 10.4, 14.4) : 1 - guestPhase(since, 1, 5);
+  if (since > 5) return null;
+  const sit = since < 0 ? guestEase(guestPhase(age, 14.6, 15.4)) : 1 - guestEase(guestPhase(since, 0.1, 0.9));
+  return {
+    x: mix(cowboyDoor[0], cowboySeat[0], walked), y: mix(cowboyDoor[1], cowboySeat[1], walked),
+    sit, walking: walked > 0 && walked < 1, facing: since > 0.9 ? 1 : -1,
+  };
+}
+
+function doorOpenness() {
+  const age = visitAge();
+  if (age < 0) return 0;
+  if (riderVisit.leaving === null) return guestPulse(age, 9.9, 12.6, 0.5);
+  return guestPulse(time - riderVisit.leaving, 3.6, 6, 0.5);
+}
+
+// The door swings inwards: light from the hall, and the door itself seen from the side.
+function drawOpenDoor() {
+  const open = guestEase(clamp(doorOpenness(), 0, 1));
+  if (open <= 0.02) return;
+  const [left, top] = [cabinX(352), cabinY(152)];
+  const [width, height] = [cabinX(364) - left, cabinY(183) - top];
+  ctx.fillStyle = light.windows > 0.3 ? '#e8a659' : '#4b3429';
+  ctx.fillRect(left, top, width, height);
+  ctx.fillStyle = light.windows > 0.3 ? '#ffd68a' : '#5d4233';
+  ctx.fillRect(left + 4, top + 2, width - 4, height - 14);
+  ctx.fillStyle = light.windows > 0.3 ? '#a5693f' : '#38271f';
+  ctx.fillRect(left, top + height - 6, width, 6);
+  const leaf = Math.max(3, Math.round(width * (1 - open * 0.8)));
+  for (const [source, alpha] of [[litCabin.canvas, 1], [windowGlow, light.windows]]) {
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(source, left, top, width, height, left, top, leaf, height);
+  }
+  ctx.globalAlpha = 0.22 * open * light.windows;
+  for (let row = 0; row < 9; row++) {
+    ctx.fillStyle = '#ffc777';
+    ctx.fillRect(left - row, top + height + 1 + row, width + row, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+const cowboyColors = {
+  o: '#1d1b27', K: '#171a24', G: '#262b39', A: '#39435a', b: '#8f5a3c', s: '#b98256', T: '#d9a074', U: '#e8b68c', n: '#b87a52',
+  e: '#1a1620', m: '#5d3a28', q: '#a87c5c', r: '#3f5f5e', R: '#65918a', F: '#6f4632', H: '#8d5d40', f: '#54342a',
+  w: '#c9b592', J: '#3a4a6c', j: '#4d6188', B: '#4a2f23', c: '#6d4731', y: '#e2b55a',
+};
+const cowboyHat = [
+  '......oooooooo......', '.....oGAAKGAAGo.....', '.....oGAAGGAAGo.....', '.....oGGGGGGGGo.....', '.....obbbybbbbo.....',
+  '.oooGGGGGGGGGGGGooo.', 'oGAAAAAAAAAAAAAAAAGo', '.oooKKKKKKKKKKKKooo.',
+];
+const cowboyFace = [
+  '...omssssssssssmo...', '...omTTTTTTTTTTmo...', '...oTTeTTTTTeTTTo...', '...oTTeTTnTTeTTTo...', '...oqTmmmmmmmTTqo...',
+  '...oqmmqnnqmmTqqo...', '....oqqqqqqqqqqo....', '.....ooqqqqqqoo.....',
+];
+const cowboyBody = [
+  '...oorRRRRRRRRroo...', '..oFFFrRRrRRrFFFo...', '..oFHFFrRRRrFFFHFo..', '.oFHFFfwwwwfFFFHFo..', '.oFHFofwwwwfFoFHFo..',
+  '.oFHFofwwwwfFoFHFo..', '.oFFFofwwwwfFoFFFo..', '.oTTooFbbybFooTTo...', '..oo.oFFooFFo.oo....',
+];
+const cowboyLegs = {
+  stand: ['....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJJJooJJJo......', '...oBccoBcco........', '..oBBBBoBBBBo.......', '..ooooooooooo.......'],
+  step: ['....oJjJoJjJo.......', '....oJjJoJjJo.......', '...oJjJo.oJjJo......', '...oJjJo.oJjJo......', '..oJjJo...oJjJo.....', '..oJJJo...oJJJo.....', '.oBcco....oBcco.....', 'oBBBBo...oBBBBo.....', 'oooooo...oooooo.....'],
+  sit: ['..ojjjjjojjjjjo.....', '..oJjjJJoJJjjJo.....', '..oJJJJJoJJJJJo.....', '...oJjJo.oJjJo......', '...oJJJo.oJJJo......', '...oBcco.oBcco......', '..oBBBBo.oBBBBo.....', '..oooooo.oooooo.....'],
+};
+
+function drawCowboy() {
+  const place = cowboyAt();
+  if (!place) return;
+  const { x, y, sit, walking, facing } = place;
+  const { rect } = guestBrush(ctx);
+  const left = Math.round(x) - 10;
+  const bob = walking && Math.sin(time * 9) > 0 ? -1 : 0;
+  const laugh = sit === 1 && (time * 0.11) % 1 > 0.82 ? Math.round(Math.abs(Math.sin(time * 15)) * 0.8) : 0;
+  const top = Math.round(y - 34 + sit * 12) + bob;
+  const tip = time - riderVisit.tipped < 1.2;
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  const mirrored = facing > 0;
+  drawPicture(cowboyLegs[sit > 0.5 ? 'sit' : walking && Math.sin(time * 9) > 0 ? 'step' : 'stand'], cowboyColors, left, top + 25 - bob, mirrored);
+  drawPicture(cowboyBody, cowboyColors, left, top + 16 + laugh, mirrored);
+  drawPicture(cowboyFace, cowboyColors, left, top + 8 + laugh, mirrored);
+  if (time % 5.1 < 0.14) {
+    rect(left + 6, top + 10 + laugh, 1, 1, cowboyColors.T);
+    rect(left + 12, top + 10 + laugh, 1, 1, cowboyColors.T);
+  }
+  drawPicture(cowboyHat, cowboyColors, left - (tip ? 2 : 0), top + (tip ? 2 : 0) + laugh, mirrored);
+  if (sit === 1) {
+    // A tin mug, with a sip now and then.
+    const sip = guestPulse((time * 0.1 + 0.35) % 1 * 10, 0, 2.2, 0.5);
+    const cup = tip ? [left + 1, top + 5] : [Math.round(mix(left + 5, left + 4, sip)), Math.round(mix(top + 21, top + 13, sip))];
+    rect(cup[0] - 1, cup[1] + 3, 3, 3, cowboyColors.o);
+    if (!tip) {
+      rect(cup[0] - 1, cup[1] - 1, 6, 6, cowboyColors.o);
+      rect(cup[0], cup[1], 4, 4, '#9aa5b4');
+      rect(cup[0], cup[1], 4, 1, '#4a2f23');
+      rect(cup[0], cup[1] + 1, 1, 3, '#c5d0da');
+      for (let i = 0; i < 3; i++) {
+        const age = (time * 0.5 + i / 3) % 1;
+        ctx.globalAlpha = (1 - age) * 0.5;
+        rect(cup[0] + 1 + Math.sin(age * 7 + i) * 1.4, cup[1] - 2 - age * 8, 1, 2, '#e8e2ea');
+      }
+      ctx.globalAlpha = 1;
+    }
+    rect(cup[0] + 1, cup[1] + 2, 3, 3, cowboyColors.T);
+    rect(cup[0] + 1, cup[1] + 5, 3, 1, cowboyColors.o);
+  }
+  ctx.restore();
+}
+
+function overCowboy(x, y) {
+  const place = cowboyAt();
+  if (!place || place.sit < 1) return false;
+  return Math.abs(x - guestOffset.x - place.x) <= 9 && y - guestOffset.y >= place.y - 24 && y - guestOffset.y <= place.y + 12;
+}
+
 function drawCabinNow() {
   ctx.globalAlpha = 1;
   ctx.drawImage(litCabin.canvas, 0, 0);
@@ -5585,6 +5809,8 @@ function drawCabinNow() {
   ctx.globalAlpha = light.lantern;
   if (light.lantern > 0) ctx.drawImage(lanternGlow, 0, 0);
   ctx.globalAlpha = 1;
+  drawHomeShadow();
+  drawOpenDoor();
 }
 
 function paint(delta) {
@@ -5594,6 +5820,7 @@ function paint(delta) {
   updateLight();
   aurora.amount = clamp(aurora.amount + (auroraTonight() ? delta : -delta) / 16, 0, 1);
   updateGuest(delta);
+  updateRiderVisit();
   heavens.draw(ctx, time, pointer);
   drawSun();
   drawClouds();
@@ -5621,6 +5848,7 @@ function paint(delta) {
   inThisLight(drawOwl);
   inThisLight(() => drawCat(false), 0.35);
   if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
+  inThisLight(drawCowboy);
   inThisLight(drawGuest);
   drawSnowyBeanie();
   if (umbrella.open > 0) inThisLight(drawUmbrellaCanopy);
@@ -5670,7 +5898,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overOwl(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overOwl(x, y) || overCowboy(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -5693,6 +5921,9 @@ canvas.addEventListener('pointerdown', (event) => {
     petCat();
   } else if (overGuest(x, y)) {
     clickGuest();
+  } else if (overCowboy(x, y)) {
+    riderVisit.tipped = time;
+    waveBack();
   } else if (overDoor(x, y)) {
     clickDoor();
   } else if (clickAnimals(x, y)) {
@@ -5700,6 +5931,7 @@ canvas.addEventListener('pointerdown', (event) => {
   } else if (rider.hit(x, y)) {
     rider.click(time);
     waveBack();
+    if (riderCanVisit()) startRiderVisit();
   } else if (isWaterAt(x, y)) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
