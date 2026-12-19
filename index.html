@@ -653,9 +653,11 @@ function createCelestialSky() {
     }
   }
 
-  const moonDisk = layer((painter) => {
+  // The glow and the full disk are kept apart. shapeMoon cuts tonight's shape out of the disk.
+  const moonRadius = 18;
+  const moonGlow = layer((painter) => {
     const { x, y } = targets.moon;
-    const radius = 18;
+    const radius = moonRadius;
     for (let dy = -42; dy <= 42; dy++) {
       for (let dx = -42; dx <= 42; dx++) {
         const distance = Math.hypot(dx, dy);
@@ -666,6 +668,11 @@ function createCelestialSky() {
         }
       }
     }
+    painter.globalAlpha = 1;
+  });
+  const fullMoon = layer((painter) => {
+    const { x, y } = targets.moon;
+    const radius = moonRadius;
     const craters = [[-8, -7, 4.6, 1.5], [4, -9, 5.9, 1.1], [6, 1, 4.4, 1.9], [-3, 4, 6.9, 0.47], [9, 8, 2.8, 1.5], [-8, 8, 3.4, 1.4], [1, -4, 2.8, 1.35], [1, 12, 3.7, 1.25], [12, -4, 2.5, 0.95], [6, 13, 1.6, 0.85]];
     radialPixels(painter, x, y, radius, ['#8a74ad', '#ad8fbd', '#c8a5cc', '#ddbad7', '#efcdda', '#f8e0e2', '#fff0e7'], (dx, dy, distance) => {
       let shade = 5.5 - (dx + dy * 0.83) / 17 + (noise(dx / 2.9 + 15, dy / 2.6 + 35) - 0.5) * 2.65 + (hash(dx + 920, dy + 31) - 0.5) * 0.85;
@@ -678,6 +685,33 @@ function createCelestialSky() {
       return shade;
     });
   });
+
+  // The night side still shows faintly: that is sunlight bounced off the earth.
+  const moonDisk = { canvas: layer(() => {}), angle: null };
+  function shapeMoon() {
+    if (moonDisk.angle === moonNow.angle) return;
+    moonDisk.angle = moonNow.angle;
+    const { x, y } = targets.moon;
+    const size = moonRadius * 2 + 1;
+    const image = fullMoon.getContext('2d').getImageData(x - moonRadius, y - moonRadius, size, size);
+    const edge = Math.cos(moonNow.angle * Math.PI / 180);
+    const side = moonNow.angle <= 180 ? 1 : -1; // a growing moon is lit on the right
+    for (let row = 0; row < size; row++) {
+      const half = Math.sqrt(Math.max(0, (moonRadius + 0.4) ** 2 - (row - moonRadius) ** 2));
+      for (let column = 0; column < size; column++) {
+        const at = (row * size + column) * 4;
+        if (!image.data[at + 3]) continue;
+        const into = (column - moonRadius) * side - half * edge;
+        const sunlit = moonNow.angle === 180 ? 1 : clamp(into / 2.4 + 0.5, 0, 1);
+        const earthshine = [0.62, 0.66, 0.86];
+        for (let channel = 0; channel < 3; channel++) image.data[at + channel] *= mix(earthshine[channel], 1, sunlit);
+        image.data[at + 3] = 255 * mix(0.2, 1, Math.round(sunlit * 4) / 4);
+      }
+    }
+    const painter = moonDisk.canvas.getContext('2d');
+    painter.clearRect(0, 0, WIDTH, HEIGHT);
+    painter.putImageData(image, x - moonRadius, y - moonRadius);
+  }
 
   const ringAngle = -0.30;
   const saturnScale = 0.8;
@@ -1146,8 +1180,11 @@ function createCelestialSky() {
     painter.globalAlpha = 1;
     painter.drawImage(galaxyCloud, 0, 0);
     drawBlackHole(painter, time, pointer);
+    shapeMoon();
+    painter.globalAlpha = 0.25 + 0.75 * moonNow.lit;
+    painter.drawImage(moonGlow, 0, 0);
     painter.globalAlpha = 1;
-    painter.drawImage(moonDisk, 0, 0);
+    painter.drawImage(moonDisk.canvas, 0, 0);
     painter.drawImage(planets, 0, 0);
     for (const star of signatureStars) {
       const pulse = Math.sin(time * 1.5 + star.phase) ** 2;
@@ -3951,7 +3988,7 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5 };
+const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
@@ -4023,6 +4060,29 @@ function settingHour() {
   if (settings.timeMode > 0) return [23, 7, 12, 17][settings.timeMode - 1];
   const now = new Date();
   return now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+}
+
+// The real moon, worked out from the date alone: how far it is round from the sun, in degrees. 0 is a new moon, 90 the
+// first half moon, 180 a full moon and 270 the last half moon. (The formula is from Meeus, Astronomical Algorithms.)
+function moonAngle(now) {
+  const t = (now / 86400000 + 2440587.5 - 2451545) / 36525;
+  const turn = Math.PI / 180;
+  const round = (297.8501921 + 445267.1114034 * t) % 360;
+  const [d, sun, moon] = [round, 357.5291092 + 35999.0502909 * t, 134.9633964 + 477198.8675055 * t].map((angle) => angle % 360 * turn);
+  const angle = round + 6.289 * Math.sin(moon) - 2.1 * Math.sin(sun) + 1.274 * Math.sin(2 * d - moon)
+    + 0.658 * Math.sin(2 * d) + 0.214 * Math.sin(2 * moon) + 0.11 * Math.sin(d);
+  return (angle % 360 + 360) % 360;
+}
+
+// The moon over the lake: its shape in steps of 3 degrees, and how much of it is lit. Looked up once a minute.
+const moonNow = { angle: 180, lit: 1, minute: -1, choice: -1 };
+
+function updateMoon() {
+  const minute = Math.floor(Date.now() / 60000);
+  if (minute === moonNow.minute && settings.moonShape === moonNow.choice) return;
+  Object.assign(moonNow, { minute, choice: settings.moonShape });
+  moonNow.angle = settings.moonShape === 1 ? 180 : Math.round(moonAngle(Date.now()) / 3) * 3 % 360;
+  moonNow.lit = (1 - Math.cos(moonNow.angle * Math.PI / 180)) / 2;
 }
 
 // Blends through a list of [hour, value] pairs.
@@ -4267,7 +4327,7 @@ const waves = Array.from({ length: 310 }, () => {
 }).sort((a, b) => a.y - b.y);
 
 const skyGlints = [
-  { x: heavens.targets.moon.x, color: '#d9bcdd', count: 65, reach: 74, intensity: 0.38, spread: 47 },
+  { x: heavens.targets.moon.x, moon: true, color: '#d9bcdd', count: 65, reach: 74, intensity: 0.38, spread: 47 },
   { x: heavens.targets.aquaPlanet.x, color: '#71c4c6', count: 36, reach: 59, intensity: 0.16, spread: 44 },
   { x: heavens.targets.galaxy.x, color: '#b799e0', count: 38, reach: 63, intensity: 0.17, spread: 56 },
   { x: 0, sun: true, color: '#ffe2b0', count: 80, reach: 66, intensity: 0.62, spread: 34 },
@@ -4336,7 +4396,7 @@ function drawWater(time) {
   const sun = sunPosition();
   const sunPath = sun ? clamp(1 - (sun.y - 60) / 120, 0.25, 1) * (light.dawn + light.sunset + light.day * 0.55) : 0;
   for (const glint of skyGlints) {
-    const shown = glint.sun ? sunPath : byLight({ night: 1, dawn: 0.35, day: 0, sunset: 0.5 });
+    const shown = glint.sun ? sunPath : byLight({ night: 1, dawn: 0.35, day: 0, sunset: 0.5 }) * (glint.moon ? 0.2 + 0.8 * moonNow.lit : 1);
     if (shown < 0.02) continue;
     const y = WATERLINE + 3 + glint.depth * glint.reach;
     const spread = 11 + glint.depth * glint.spread;
@@ -4507,12 +4567,58 @@ function drawSun() {
   drawEllipsePixels(ctx, sun.x - 1, sun.y - 1, 8.4, 8.4, lightColor('#ffb878', '#fff0cc', '#ffffff', '#ffc56e'));
 }
 
+// The real meteor showers: [month, day of the peak, how many nights either side, seconds between shooting stars at the peak].
+const meteorShowers = [
+  [1, 3, 1, 3], [4, 22, 1, 6], [5, 6, 2, 5], [8, 12, 3, 2], [10, 21, 2, 6], [11, 17, 1, 6], [12, 14, 2, 2], [12, 22, 1, 8],
+];
+const shower = { strength: 0, gap: 0, key: '' };
+
+// The night belongs to the evening it starts on, so it lasts past midnight. Checked whenever the hour changes.
+function updateShower() {
+  const now = new Date();
+  const key = [now.getMonth(), now.getDate(), now.getHours(), settings.meteors].join();
+  if (key === shower.key) return;
+  shower.key = key;
+  Object.assign(shower, { strength: settings.meteors === 1 ? 1 : 0, gap: 2 });
+  if (settings.meteors > 0) return;
+  const evening = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getHours() < 12 ? 1 : 0), 12);
+  for (const [month, day, nights, gap] of meteorShowers) {
+    const away = Math.abs(Math.round((evening - new Date(evening.getFullYear(), month - 1, day, 12)) / 86400000));
+    const strength = 1 - away / (nights + 1);
+    if (strength > shower.strength) Object.assign(shower, { strength, gap });
+  }
+}
+
+function showerTonight() {
+  return shower.strength > 0 && light.night > 0.9 && weather.rain + weather.snow + weather.fog < 0.4;
+}
+
+// In a shower they all seem to come from one point high in the sky, some of them long and bright.
+function addShowerMeteor() {
+  if (meteors.length > 8) return;
+  const x = VIEW.left + 10 + random() * (VIEW.width - 20);
+  const y = VIEW.top + 4 + random() * 62;
+  const [dx, dy] = [x - 300, y - (VIEW.top - 46)];
+  const length = Math.hypot(dx, dy);
+  const bright = random() < 0.22;
+  meteors.push({
+    x, y, started: time, speed: (60 + random() * 50) * (bright ? 1.35 : 1), way: [dx / length, dy / length], bright,
+    color: ['#ffe3c9', '#d8f0ff', '#e2ffd9', '#ffd9ec'][Math.floor(random() * 4)],
+  });
+}
+
 function addMeteor(x, y) {
   if (meteors.length < 5) meteors.push({ x, y, started: time, speed: 44 + random() * 36 });
 }
 
 function drawMeteors() {
-  if (time > nextMeteor && starsAreOut()) {
+  updateShower();
+  const showering = showerTonight();
+  if (showering) nextMeteor = Math.min(nextMeteor, time + shower.gap / shower.strength * 2);
+  if (showering && time > nextMeteor) {
+    addShowerMeteor();
+    nextMeteor = time + shower.gap / shower.strength * (0.3 + random() * 1.4);
+  } else if (time > nextMeteor && starsAreOut()) {
     addMeteor(VIEW.left + 8 + random() * 140, VIEW.top + 4 + random() * 24);
     nextMeteor = time + 20 + random() * 23;
   }
@@ -4520,13 +4626,14 @@ function drawMeteors() {
   for (const meteor of meteors) {
     const age = time - meteor.started;
     const head = age * meteor.speed;
-    const tail = Math.min(29, 5 + head * 0.64);
+    const tail = Math.min(meteor.bright ? 52 : 29, 5 + head * 0.64);
+    const [dx, dy] = meteor.way || [1, 0.39];
     for (let step = 0; step < tail; step++) {
-      const x = Math.floor(meteor.x + head - step);
-      const y = Math.floor(meteor.y + (head - step) * 0.39);
+      const x = Math.floor(meteor.x + (head - step) * dx);
+      const y = Math.floor(meteor.y + (head - step) * dy);
       ctx.globalAlpha = (1 - step / tail) ** 1.5 * Math.min(1, (1.18 - age) * 3);
-      ctx.fillStyle = step < 3 ? '#ffe3c9' : '#d3add0';
-      ctx.fillRect(x, y, 1, 1);
+      ctx.fillStyle = step < 3 ? meteor.color || '#ffe3c9' : '#d3add0';
+      ctx.fillRect(x, y, 1, meteor.bright && step < 12 ? 2 : 1);
     }
   }
   ctx.globalAlpha = 1;
@@ -5096,7 +5203,7 @@ function drawSnowyBeanie() {
 // ---- Settings. Lively calls this once for every setting when the wallpaper starts, and again whenever one is changed.
 // Anything out of range is ignored or pulled back into range, so a broken settings file cannot break the picture.
 const settingRules = {
-  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 4], northernLights: ['aurora', 0, 2], specialDays: ['specialDays', 0, 4],
+  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 4], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], specialDays: ['specialDays', 0, 4],
   poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30],
 };
 
@@ -5272,7 +5379,7 @@ function nextGuestPose() {
   if (guestRotation.asked) return (guestRotation.index + 1) % guestPoses.length;
   if (guestLateNight()) return guestPoses.indexOf('nap');
   if (music.playing) return guestPoses.indexOf('guitar');
-  if (aurora.amount > 0.5 && guestPoses[guestRotation.index] !== 'stars') return guestPoses.indexOf('stars');
+  if ((aurora.amount > 0.5 || showerTonight()) && guestPoses[guestRotation.index] !== 'stars') return guestPoses.indexOf('stars');
   const choices = posesByLight[phaseNow()];
   return guestPoses.indexOf(choices[(choices.indexOf(guestPoses[guestRotation.index]) + 1) % choices.length]);
 }
@@ -6160,6 +6267,7 @@ function paint(delta) {
   updateMusic(delta);
   updateStudy();
   updateLight();
+  updateMoon();
   aurora.amount = clamp(aurora.amount + (auroraTonight() ? delta : -delta) / 16, 0, 1);
   updateGuest(delta);
   updateRiderVisit();
