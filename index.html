@@ -524,11 +524,9 @@ function createCelestialSky() {
     return VIEW.top + bandShape((x - VIEW.left) / squeezeX) * squeezeY;
   }
 
-  const atmosphere = layer((painter) => {
-    paintGradient(painter, 0, WATERLINE, [
-      [0, [15, 19, 45]], [35, [21, 24, 64]], [77, [37, 31, 79]],
-      [111, [59, 37, 89]], [146, [86, 44, 97]], [184, [120, 64, 105]],
-    ].map(([y, color]) => [VIEW.top + y * squeezeY, color]), 1.4);
+  // nebula is how much of the Milky Way shows.
+  const paintAtmosphere = (stops, nebula) => layer((painter) => {
+    paintGradient(painter, 0, WATERLINE, stops.map(([y, color]) => [VIEW.top + y * squeezeY, color]), 1.4);
     const frame = painter.getImageData(0, 0, WIDTH, WATERLINE);
     const dust = seededRandom(217913);
     for (let column = VIEW.left; column < VIEW.right; column++) {
@@ -551,13 +549,34 @@ function createCelestialSky() {
         const grain = dust();
         const fleck = grain > 0.963 && Math.abs(along) < 46 ? (grain - 0.963) * 270 * detail : 0;
         const index = (row * WIDTH + column) * 4;
-        frame.data[index] += taper * gap * (lane * 25 + rose * 100 + cyan * 0 + filaments * 34 + fleck) + glow * 52;
-        frame.data[index + 1] += taper * gap * (lane * 22 + rose * 25 + cyan * 77 + filaments * 21 + fleck) + glow * 16;
-        frame.data[index + 2] += taper * gap * (lane * 59 + rose * 68 + cyan * 117 + filaments * 43 + fleck) + glow * 49;
+        frame.data[index] += nebula * (taper * gap * (lane * 25 + rose * 100 + cyan * 0 + filaments * 34 + fleck) + glow * 52);
+        frame.data[index + 1] += nebula * (taper * gap * (lane * 22 + rose * 25 + cyan * 77 + filaments * 21 + fleck) + glow * 16);
+        frame.data[index + 2] += nebula * (taper * gap * (lane * 59 + rose * 68 + cyan * 117 + filaments * 43 + fleck) + glow * 49);
       }
     }
     painter.putImageData(frame, 0, 0);
   });
+  const atmosphere = litLayer({
+    night: paintAtmosphere([
+      [0, [15, 19, 45]], [35, [21, 24, 64]], [77, [37, 31, 79]],
+      [111, [59, 37, 89]], [146, [86, 44, 97]], [184, [120, 64, 105]],
+    ], 1),
+    dawn: paintAtmosphere([
+      [0, [92, 98, 158]], [40, [136, 122, 176]], [80, [196, 148, 180]],
+      [115, [240, 176, 170]], [146, [255, 204, 170]], [184, [255, 226, 190]],
+    ], 0.34),
+    day: paintAtmosphere([
+      [0, [62, 138, 178]], [40, [88, 164, 194]], [80, [126, 192, 208]],
+      [115, [166, 214, 216]], [146, [204, 230, 220]], [184, [232, 238, 218]],
+    ], 0.2),
+    sunset: paintAtmosphere([
+      [0, [52, 40, 98]], [40, [92, 54, 118]], [80, [158, 72, 118]],
+      [115, [222, 104, 98]], [146, [252, 152, 88]], [184, [255, 196, 112]],
+    ], 0.5),
+  });
+  // How much the stars shine, and how far the bright air pales the planets.
+  const starlight = () => byLight({ night: 1, dawn: 0.32, day: 0, sunset: 0.42 });
+  const airlight = () => byLight({ night: 0, dawn: 0.26, day: 0.4, sunset: 0.12 });
 
   const constellations = [
     { id: 'constellation', tone: '#a8d0ff', nodes: [[109, 68], [117, 60], [124, 72], [127, 84], [140, 78], [134, 64]], links: [[0, 1], [1, 2], [2, 0], [2, 3], [2, 5], [5, 4], [4, 3]] },
@@ -961,6 +980,7 @@ function createCelestialSky() {
     if (closeTo(x, y, targets.aquaPlanet, 8)) return { id: 'aquaPlanet', ...targets.aquaPlanet };
     if (((x - targets.galaxy.x) / 15) ** 2 + ((y - targets.galaxy.y) / 8) ** 2 <= 1) return { id: 'galaxy', ...targets.galaxy };
     if (closeTo(x, y, comet, 9)) return { id: 'comet', ...comet };
+    if (starlight() < 0.25) return undefined;
     for (const constellation of constellations) {
       if (constellation.nodes.some(([nx, ny]) => closeTo(x, y, { x: nx, y: ny }, 5))) {
         return { id: constellation.id, ...targets[constellation.id] };
@@ -993,7 +1013,7 @@ function createCelestialSky() {
     }
   }
 
-  function drawConstellations(painter, time, hovered) {
+  function drawConstellations(painter, time, hovered, shine) {
     for (const constellation of constellations) {
       const event = reactions.get(constellation.id);
       const elapsed = event ? time - event.start : 0;
@@ -1009,7 +1029,7 @@ function createCelestialSky() {
       });
       constellation.nodes.forEach(([x, y], i) => {
         const pulse = Math.sin(time * 1.65 + i * 1.1) ** 2;
-        starCross(painter, x, y, constellation.tone, i === 2 || focus ? 2 : 1, Math.min(1, 0.48 + pulse * 0.21 + strength * 0.31));
+        starCross(painter, x, y, constellation.tone, i === 2 || focus ? 2 : 1, Math.min(1, 0.48 + pulse * 0.21 + strength * 0.31) * shine);
       });
     }
   }
@@ -1096,19 +1116,21 @@ function createCelestialSky() {
     }
     const hover = time - pointer.activeAt < 1.8 ? hit(pointer.x, pointer.y, time) : undefined;
     painter.globalAlpha = 1;
-    painter.drawImage(atmosphere, 0, 0);
+    const shine = starlight();
+    painter.drawImage(atmosphere.canvas, 0, 0);
+    painter.globalAlpha = shine;
     painter.drawImage(starDust, 0, 0);
 
-    for (let i = 0; i < stars.length; i += 3) {
+    for (let i = 0; shine > 0 && i < stars.length; i += 3) {
       const star = stars[i];
       const pulse = Math.sin(time * (0.65 + i % 5 * 0.17) + star.phase) ** 4;
-      pixel(painter, star.x, star.y, star.tone, (0.04 + pulse * 0.32) * (star.x < VIEW.left + 42 ? 0.6 : 1));
+      pixel(painter, star.x, star.y, star.tone, (0.04 + pulse * 0.32) * (star.x < VIEW.left + 42 ? 0.6 : 1) * shine);
     }
     for (const dust of driftingDust) {
       const x = dustLeft + (dust.x + time * dust.speed) % dustWidth;
       const y = bandCenter(x) + dust.offset + Math.sin(time * 0.38 + dust.phase) * 2.8;
       const fadeAtEdges = clamp(Math.min(x - dustLeft, VIEW.right - x) / 30, 0, 1);
-      const gleam = (0.17 + Math.sin(time * 1.17 + dust.phase) ** 4 * 0.46) * fadeAtEdges;
+      const gleam = (0.17 + Math.sin(time * 1.17 + dust.phase) ** 4 * 0.46) * fadeAtEdges * shine;
       pixel(painter, x, y, dust.tone, gleam);
       pixel(painter, x - 1, y + 1, dust.tone, gleam * 0.24);
     }
@@ -1116,7 +1138,7 @@ function createCelestialSky() {
       const drift = Math.sin(time * 0.043 + cloud.phase) * 13;
       for (const [x, y, width, alpha] of cloud.wisps) {
         painter.globalAlpha = alpha;
-        painter.fillStyle = cloud.tone;
+        painter.fillStyle = lightColor(cloud.tone, '#ffe2d6', '#ffffff', '#ffd0a0');
         painter.fillRect(Math.round(cloud.x + x + drift), cloud.y + y, width, 1);
       }
     }
@@ -1129,9 +1151,9 @@ function createCelestialSky() {
     for (const star of signatureStars) {
       const pulse = Math.sin(time * 1.5 + star.phase) ** 2;
       const focus = hover?.id === star.id ? 0.12 : 0;
-      starCross(painter, star.x, star.y, star.tone, star.size, 0.65 + pulse * 0.22 + focus);
+      if (shine > 0) starCross(painter, star.x, star.y, star.tone, star.size, (0.65 + pulse * 0.22 + focus) * shine);
     }
-    drawConstellations(painter, time, hover?.id);
+    if (shine > 0) drawConstellations(painter, time, hover?.id, shine);
     const cometAlpha = cometOpacity(time);
     if (cometAlpha > 0) cometTrail(painter, comet.x, comet.y, 37, cometAlpha * (0.86 + Math.sin(time * 1.43) * 0.05), -time * 2.2);
 
@@ -1156,6 +1178,13 @@ function createCelestialSky() {
       else if (id === 'galaxy') drawGalaxyReaction(painter, event, progress);
       else if (id === 'comet') drawCometReaction(painter, event, progress);
       else if (event.tone) drawStarReaction(painter, event, progress);
+    }
+    // Daylight lies over everything in space, so the planets turn pale like the real moon does.
+    const air = airlight();
+    if (air > 0) {
+      painter.globalAlpha = air;
+      painter.drawImage(atmosphere.canvas, 0, 0);
+      painter.globalAlpha = 1;
     }
     const station = issAt(time);
     if (station) drawStation(painter, station, time, hover?.id === 'iss');
@@ -3552,7 +3581,7 @@ const visitor = { state: 'away', x: 0, y: 0, until: 25, started: 0 };
 
 // Between midnight and six in the morning, by this computer's clock.
 function guestLateNight() {
-  return new Date().getHours() < 6;
+  return settings.nightNaps && settings.timeMode < 2 && new Date().getHours() < 6;
 }
 
 function updateVisitor(delta) {
@@ -3799,7 +3828,7 @@ const WATERLINE = 184;
 const MOUNTAIN_SHIFT = WATERLINE - 166;
 const CABIN_SCALE = 1.23;
 const canvas = document.querySelector('#scene');
-const ctx = canvas.getContext('2d', { alpha: false });
+let ctx = canvas.getContext('2d', { alpha: false });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const preview = document.querySelector('#preview');
 
@@ -3853,16 +3882,181 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
   painter.putImageData(pixels, 0, from);
 }
 
-const lake = layer((painter) => {
-  paintGradient(painter, WATERLINE, HEIGHT, [
-    [184, [57, 65, 96]], [194, [44, 62, 91]], [219, [30, 51, 75]],
-    [250, [18, 37, 61]], [270, [12, 28, 47]],
-  ], 1.5);
-});
+// The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
+// blend of the two versions nearest to the time on this computer's clock.
+const settings = { timeMode: 0, nightNaps: true };
+const phases = ['night', 'dawn', 'day', 'sunset'];
+const lightHours = [
+  [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
+  [15.7, 'day'], [16.6, 'sunset'], [17.2, 'sunset'], [18.1, 'night'], [24, 'night'],
+];
+const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
+
+// 0 follows the clock; the others hold one time of day.
+function clockHour() {
+  if (settings.timeMode > 0) return [23, 7, 12, 17][settings.timeMode - 1];
+  const now = new Date();
+  return now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+}
+
+// Blends through a list of [hour, value] pairs.
+function byHour(keys, hour) {
+  const next = keys.findIndex(([at]) => at >= hour);
+  if (next <= 0) return keys[next === 0 ? 0 : keys.length - 1][1];
+  const [start, a] = keys[next - 1];
+  const [end, b] = keys[next];
+  return mix(a, b, (hour - start) / (end - start));
+}
+
+// A value or a colour for this moment, from one for each time of day.
+function byLight(values) {
+  return phases.reduce((total, phase) => total + values[phase] * light[phase], 0);
+}
+
+const hexColors = new Map();
+function hexToRgb(hex) {
+  if (!hexColors.has(hex)) hexColors.set(hex, [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)));
+  return hexColors.get(hex);
+}
+
+const lightColors = new Map();
+function lightColor(night, dawn, day, sunset) {
+  const key = night + dawn + day + sunset;
+  if (!lightColors.has(key)) {
+    const [a, b] = [light.from, light.to].map((phase) => hexToRgb({ night, dawn, day, sunset }[phase]));
+    lightColors.set(key, `rgb(${a.map((value, i) => Math.round(mix(value, b[i], light.mix))).join(',')})`);
+  }
+  return lightColors.get(key);
+}
+
+// A colour along a list of colours, t from 0 to 1.
+function ramp(colors, t) {
+  const place = clamp(t, 0, 1) * (colors.length - 1);
+  const index = Math.min(colors.length - 2, Math.floor(place));
+  const a = hexToRgb(colors[index]);
+  const b = hexToRgb(colors[index + 1]);
+  return a.map((value, i) => mix(value, b[i], place - index));
+}
+
+// A copy of a layer with every pixel's colour changed. Returning null leaves a pixel out.
+function recolor(source, change) {
+  return layer((painter) => {
+    const image = source.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT);
+    const { data } = image;
+    for (let i = 0; i < data.length; i += 4) {
+      if (!data[i + 3]) continue;
+      const color = change(data[i], data[i + 1], data[i + 2], (i / 4) % WIDTH, Math.floor(i / 4 / WIDTH));
+      if (color) [data[i], data[i + 1], data[i + 2]] = color;
+      else data[i + 3] = 0;
+    }
+    painter.putImageData(image, 0, 0);
+  });
+}
+
+// A layer in all four versions. Its canvas always holds the blend for the present moment.
+const litLayers = [];
+function litLayer(variants) {
+  const lit = { variants, canvas: layer(() => {}) };
+  litLayers.push(lit);
+  return lit;
+}
+
+function updateLight() {
+  const hour = clockHour();
+  light.hour = hour;
+  const next = Math.max(1, lightHours.findIndex(([at]) => at >= hour));
+  const [start, from] = lightHours[next - 1];
+  const [end, to] = lightHours[next];
+  const blend = from === to ? 0 : Math.round((hour - start) / (end - start) * 96) / 96;
+  light.windows = byHour([[0, 1], [7.5, 1], [8.1, 0], [15.8, 0], [16.2, 1], [24, 1]], hour);
+  light.lantern = byHour([[0, 1], [7.1, 1], [7.4, 0], [16.1, 0], [16.3, 1], [24, 1]], hour);
+  const key = `${from} ${to} ${blend}`;
+  if (key === light.key) return;
+  Object.assign(light, { from, to, mix: blend, key });
+  for (const phase of phases) light[phase] = (phase === from ? 1 - blend : 0) + (phase === to ? blend : 0);
+  lightColors.clear();
+  for (const { canvas: surface, variants } of litLayers) {
+    const painter = surface.getContext('2d');
+    painter.globalCompositeOperation = 'source-over';
+    painter.globalAlpha = 1;
+    painter.clearRect(0, 0, WIDTH, HEIGHT);
+    painter.globalAlpha = 1 - blend;
+    painter.drawImage(variants[from], 0, 0);
+    if (!blend) continue;
+    painter.globalCompositeOperation = 'lighter';
+    painter.globalAlpha = blend;
+    painter.drawImage(variants[to], 0, 0);
+  }
+}
+
+// How he, the cat and everything else that moves is lit: brighter by day, and tinted at dawn and sunset.
+const stage = document.createElement('canvas');
+stage.width = VIEW.width;
+stage.height = VIEW.height;
+const stageContext = stage.getContext('2d');
+
+function inThisLight(draw, strength = 1) {
+  const gain = byLight({ night: 0, dawn: 0.12, day: 0.26, sunset: 0.1 }) * strength;
+  const tint = byLight({ night: 0, dawn: 0.1, day: 0, sunset: 0.16 });
+  if (gain < 0.005 && tint < 0.005) {
+    draw();
+    return;
+  }
+  const screen = ctx;
+  ctx = stageContext;
+  ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
+  ctx.clearRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  draw();
+  if (tint >= 0.005) {
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = tint;
+    ctx.fillStyle = light.sunset > light.dawn ? '#ff8a4a' : '#ffb0a8';
+    ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+  ctx = screen;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(stage, VIEW.left, VIEW.top);
+  if (gain >= 0.005) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = gain;
+    ctx.drawImage(stage, VIEW.left, VIEW.top);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+}
+
+const lakeColors = {
+  night: ['#394160', '#2c3e5b', '#1e334b', '#12253d', '#0c1c2f'],
+  dawn: ['#d9a9b0', '#b193ad', '#7c7c9f', '#525f86', '#3d4d73'],
+  day: ['#a9d6dc', '#85c0cf', '#579cb5', '#3a7c99', '#2f6b88'],
+  sunset: ['#e08a68', '#b96a6c', '#7c4c69', '#4a365a', '#35294b'],
+};
+const litLake = litLayer(Object.fromEntries(phases.map((phase) => [phase, layer((painter) => {
+  paintGradient(painter, WATERLINE, HEIGHT, [184, 194, 219, 250, 270].map((y, i) => [y, hexToRgb(lakeColors[phase][i])]), 1.5);
+})])));
 
 const scenery = layer((painter) => {
   painter.translate(0, MOUNTAIN_SHIFT);
   drawMountains(painter);
+});
+
+function brightness(r, g, b) {
+  return r * 0.3 + g * 0.59 + b * 0.11;
+}
+
+// The trees on the far shore are greener than the mountains, which is how they are told apart.
+const farColors = {
+  dawn: [['#6d6a96', '#9a86ab', '#d6a3a9', '#ffdcc0'], ['#5c6381', '#7c7a8c', '#a08f95']],
+  day: [['#6489aa', '#84a7bf', '#aec8d3', '#f3f7f4'], ['#4b7c70', '#6a987c', '#92b78c']],
+  sunset: [['#4d3d69', '#7a4e77', '#bd6c73', '#ffb880'], ['#4a3a55', '#6b4a5c', '#96605c']],
+};
+const litScenery = litLayer({
+  night: scenery,
+  ...Object.fromEntries(Object.entries(farColors).map(([phase, [mountain, shore]]) => [phase, recolor(scenery, (r, g, b) => (
+    g - r >= 11 ? ramp(shore, (brightness(r, g, b) - 55) / 35) : ramp(mountain, (brightness(r, g, b) - 44) / 58)
+  ))])),
 });
 
 const cabinX = (x) => Math.round(417 + (x - 417) * CABIN_SCALE);
@@ -3871,6 +4065,44 @@ const originalCabin = layer(drawCabin);
 const cabin = layer((painter) => {
   painter.drawImage(originalCabin, cabinX(0), cabinY(0), Math.round(WIDTH * CABIN_SCALE), Math.round(HEIGHT * CABIN_SCALE));
 });
+
+// Lamplight in the windows and the lantern is kept apart, so it can be switched off.
+const lampColors = new Set(['#d39052', '#ffc477', '#ffe7a3', '#e3a468', '#f7b66b', '#d69455', '#ffd486', '#ffe8a7',
+  '#d49053', '#ffca76', '#ffe3a0', '#e3a45d', '#ffca73', '#d39a59', '#ffe3a2'].map((hex) => hexToRgb(hex).join()));
+const nearLantern = (x, y) => x < cabinX(313) && y > cabinY(188);
+const isLamp = (r, g, b) => lampColors.has([r, g, b].join());
+const windowGlow = recolor(cabin, (r, g, b, x, y) => (isLamp(r, g, b) && !nearLantern(x, y) ? [r, g, b] : null));
+const lanternGlow = recolor(cabin, (r, g, b, x, y) => (isLamp(r, g, b) && nearLantern(x, y) ? [r, g, b] : null));
+
+const landColors = {
+  night: { glass: ['#26304c', '#34405f', '#465678'] },
+  dawn: {
+    glass: ['#8d7fa3', '#b79ab4', '#e8bfc0'], leaves: ['#2f4753', '#4b6a6c', '#819c86', '#bcc195'],
+    stone: ['#6e6d83', '#a89aa5', '#c9b4b4'], wood: [[1.16, 14], [1.1, 6], [1.12, 12]],
+  },
+  day: {
+    glass: ['#6fa5b8', '#97c8d2', '#cdebea'], leaves: ['#2b5540', '#417c49', '#77a955', '#b3cf6d'],
+    stone: ['#64757c', '#9aa9a9', '#bcc8c3'], wood: [[1.36, 6], [1.4, 4], [1.28, 4]],
+  },
+  sunset: {
+    glass: ['#9a5f67', '#d08a6d', '#ffc98c'], leaves: ['#2d3542', '#4d5347', '#8d7b4c', '#d79d56'],
+    stone: ['#5d4c5c', '#9a7268', '#c9936f'], wood: [[1.28, 12], [1.04, 2], [0.9, 2]],
+  },
+};
+const stoneColors = new Set(['#203542', '#3b5159', '#3a4d53'].map((hex) => hexToRgb(hex).join()));
+
+function landInLight(phase) {
+  const { glass, leaves, stone, wood } = landColors[phase];
+  return recolor(cabin, (r, g, b) => {
+    const shade = brightness(r, g, b);
+    if (isLamp(r, g, b)) return ramp(glass, (shade - 150) / 85);
+    if (!wood) return [r, g, b];
+    if (stoneColors.has([r, g, b].join())) return ramp(stone, (shade - 46) / 32);
+    if (g - r >= 8) return ramp(leaves, (shade - 26) / 62);
+    return [r, g, b].map((value, i) => Math.min(255, value * wood[i][0] + wood[i][1]));
+  });
+}
+const litCabin = litLayer(Object.fromEntries(phases.map((phase) => [phase, landInLight(phase)])));
 
 const sceneryMask = scenery.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT).data;
 
@@ -3900,6 +4132,7 @@ const skyGlints = [
   { x: heavens.targets.moon.x, color: '#d9bcdd', count: 65, reach: 74, intensity: 0.38, spread: 47 },
   { x: heavens.targets.aquaPlanet.x, color: '#71c4c6', count: 36, reach: 59, intensity: 0.16, spread: 44 },
   { x: heavens.targets.galaxy.x, color: '#b799e0', count: 38, reach: 63, intensity: 0.17, spread: 56 },
+  { x: 0, sun: true, color: '#ffe2b0', count: 80, reach: 66, intensity: 0.62, spread: 34 },
 ].flatMap((light) => Array.from({ length: light.count }, () => ({
   ...light, depth: random() ** 1.52, offset: random() + random() - 1,
   width: 1 + random() ** 1.9 * 8, phase: random() * Math.PI * 2,
@@ -3914,7 +4147,13 @@ const lanternGlints = [
   size: 1 + random() ** 1.6 * 6, phase: random() * Math.PI * 2,
 })));
 
-const reflectedCabin = layer((painter) => {
+const reflectionTints = { night: ['#102b46', 0.66], dawn: ['#8d7c9d', 0.6], day: ['#4a8fa8', 0.56], sunset: ['#7c4860', 0.6] };
+const litReflection = litLayer(Object.fromEntries(phases.map((phase) => [phase, reflectCabin(
+  phase === 'night' ? cabin : litCabin.variants[phase], ...reflectionTints[phase],
+)])));
+
+function reflectCabin(cabin, tint, strength) {
+  return layer((painter) => {
   const strips = [[289, 30, 204], [319, 26, 207], [345, 33, 212], [378, 34, 213], [412, 68, 214]];
   for (const [sourceX, sourceWidth, originalBank] of strips) {
     const x = cabinX(sourceX);
@@ -3928,44 +4167,52 @@ const reflectedCabin = layer((painter) => {
     }
   }
   painter.globalCompositeOperation = 'source-atop';
-  painter.globalAlpha = 0.66;
-  painter.fillStyle = '#102b46';
+  painter.globalAlpha = strength;
+  painter.fillStyle = tint;
   painter.fillRect(0, WATERLINE, WIDTH, HEIGHT - WATERLINE);
-});
+  });
+}
 
 function drawWater(time) {
-  ctx.drawImage(lake, 0, 0);
+  ctx.drawImage(litLake.canvas, 0, 0);
   for (let y = WATERLINE; y < HEIGHT; y++) {
     const depth = y - WATERLINE;
     const source = Math.round(WATERLINE - 1 - depth * 1.66);
     if (source < 0) break;
     const shift = Math.round(Math.sin(y * 0.42 + time * 1.5) * (1 + depth * 0.055));
     ctx.globalAlpha = Math.max(0.02, 0.64 - depth * 0.009);
-    ctx.drawImage(scenery, 0, source, WIDTH, 1, shift, y, WIDTH, 1);
+    ctx.drawImage(litScenery.canvas, 0, source, WIDTH, 1, shift, y, WIDTH, 1);
   }
   ctx.globalAlpha = 1;
-  ctx.drawImage(reflectedCabin, 0, 0);
+  ctx.drawImage(litReflection.canvas, 0, 0);
 
-  for (const wave of waves) {
+  const daylight = 1 - light.night;
+  waves.forEach((wave, index) => {
     ctx.globalAlpha = wave.alpha * (0.58 + 0.42 * Math.sin(time * 0.9 + wave.phase) ** 2);
-    ctx.fillStyle = wave.color;
+    // One by one the waves change from moonlit to daylight colours.
+    ctx.fillStyle = index / waves.length >= daylight ? wave.color
+      : index % 3 ? lightColor('#909cb6', '#ffe0d2', '#e3f4f3', '#ffc08c') : lightColor('#152a42', '#5f6a92', '#2f7592', '#4b3058');
     const x = (wave.x + time * wave.speed) % (WIDTH + 30) - 15;
     ctx.fillRect(Math.floor(x), Math.floor(wave.y), Math.floor(wave.width), 1);
-  }
+  });
+  const sun = sunPosition();
+  const sunPath = sun ? clamp(1 - (sun.y - 60) / 120, 0.25, 1) * (light.dawn + light.sunset + light.day * 0.55) : 0;
   for (const glint of skyGlints) {
+    const shown = glint.sun ? sunPath : byLight({ night: 1, dawn: 0.35, day: 0, sunset: 0.5 });
+    if (shown < 0.02) continue;
     const y = WATERLINE + 3 + glint.depth * glint.reach;
     const spread = 11 + glint.depth * glint.spread;
     const pulse = (Math.sin(time * 1.65 + glint.phase) + 1) / 2;
-    const x = glint.x + glint.offset * spread + Math.sin(y * 0.46 + time * 1.2) * 4;
-    ctx.globalAlpha = (1 - glint.depth * 0.82) * glint.intensity * (0.20 + pulse * 0.80);
-    ctx.fillStyle = glint.color;
+    const x = (glint.sun ? sun.x : glint.x) + glint.offset * spread + Math.sin(y * 0.46 + time * 1.2) * 4;
+    ctx.globalAlpha = (1 - glint.depth * 0.82) * glint.intensity * (0.20 + pulse * 0.80) * shown;
+    ctx.fillStyle = glint.sun ? lightColor('#ffe2b0', '#ffe3c4', '#ffffff', '#ffc676') : glint.color;
     ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(glint.width + glint.depth * 5), 1);
   }
   for (const glint of lanternGlints) {
     const y = glint.y + glint.distance * glint.depth;
     const x = glint.x + glint.offset * (4 + glint.distance * glint.spread);
     const flicker = 0.52 + 0.48 * Math.sin(glint.phase + time * 1.8) ** 2;
-    ctx.globalAlpha = (1 - glint.distance) * 0.44 * flicker;
+    ctx.globalAlpha = (1 - glint.distance) * 0.44 * flicker * light.windows;
     ctx.fillStyle = glint.tint;
     ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(glint.size + glint.distance * 3), 1);
   }
@@ -3998,6 +4245,14 @@ const foreground = layer((painter) => {
   }
 });
 
+const reedLights = { dawn: ['#39405c', '#565f72', '#7d8587'], day: ['#1f4638', '#376a42', '#5f9150'], sunset: ['#2a2038', '#463140', '#6d4a45'] };
+const litForeground = litLayer({
+  night: foreground,
+  ...Object.fromEntries(Object.entries(reedLights).map(([phase, colors]) => [phase, recolor(foreground, (r, g, b) => (
+    ramp(colors, (brightness(r, g, b) - 16) / 45)
+  ))])),
+});
+
 const landMask = layer((painter) => {
   painter.drawImage(cabin, 0, 0);
   painter.drawImage(foreground, 0, 0);
@@ -4013,20 +4268,20 @@ const reeds = [
 ];
 
 function drawReeds(time) {
-  ctx.drawImage(foreground, 0, 0);
+  ctx.drawImage(litForeground.canvas, 0, 0);
   ctx.save();
   ctx.translate(reedCorner.x, reedCorner.y);
   for (const reed of reeds) {
     const lean = reed.lean + Math.sin(time * 0.84 + reed.x * 0.06) * 2.3;
-    ctx.fillStyle = '#111f31';
+    ctx.fillStyle = lightColor('#111f31', '#434a64', '#2b5a3d', '#33263c');
     for (let rise = 1; rise <= reed.height; rise++) {
       const x = reed.x + Math.round((rise / reed.height) ** 1.55 * lean);
       ctx.fillRect(x, reed.y - rise, 1, 1);
     }
     if (reed.head) {
-      ctx.fillStyle = '#26303e';
+      ctx.fillStyle = lightColor('#26303e', '#5f4f5c', '#7a4f36', '#4a2c38');
       ctx.fillRect(reed.x + Math.round(lean), reed.y - reed.height - 3, 2, 5);
-      ctx.fillStyle = '#37404d';
+      ctx.fillStyle = lightColor('#37404d', '#86707a', '#a06d48', '#7c4742');
       ctx.fillRect(reed.x + Math.round(lean), reed.y - reed.height - 2, 1, 3);
     }
   }
@@ -4042,9 +4297,9 @@ function drawSmoke(time) {
     const y = cabinY(103) - progress * 34 + Math.sin(puff.phase) * progress * 4;
     const alpha = (1 - progress) ** 1.5 * 0.29;
     ctx.globalAlpha = alpha * 0.58;
-    drawEllipsePixels(ctx, x - 1, y + 1, 2 + progress * 9, 1.3 + progress * 3, '#a486a4');
+    drawEllipsePixels(ctx, x - 1, y + 1, 2 + progress * 9, 1.3 + progress * 3, lightColor('#a486a4', '#c9a9b8', '#d3dfe6', '#c98a88'));
     ctx.globalAlpha = alpha;
-    drawEllipsePixels(ctx, x + 1, y - 1, 1.5 + progress * 5, 1 + progress * 2, '#bb9bab');
+    drawEllipsePixels(ctx, x + 1, y - 1, 1.5 + progress * 5, 1 + progress * 2, lightColor('#bb9bab', '#e6c9c9', '#f4f8f9', '#eeb296'));
   }
   ctx.globalAlpha = 1;
 }
@@ -4076,6 +4331,26 @@ const pebblePath = [
 ].map(({ x, y, ...point }) => ({ ...point, x: x + guestOffset.x, y: y + guestOffset.y }));
 let nextMeteor = 16;
 let time = 0;
+
+// The sun climbs out of the valley at dawn, is too high to see by day, and sinks beside the cabin at sunset.
+function sunPosition() {
+  const { hour } = light;
+  if (hour > 6 && hour < 9) return { x: 190 + (hour - 6) * 3, y: mix(158, 26, (hour - 6) / 2.7) };
+  if (hour > 15.2 && hour < 18.2) return { x: 290 - (hour - 15.2) * 3, y: mix(26, 158, (hour - 15.2) / 2.7) };
+  return hour >= 9 && hour <= 15.2 ? { x: mix(199, 290, (hour - 9) / 6.2), y: 20 } : null;
+}
+
+function drawSun() {
+  const sun = sunPosition();
+  if (!sun || sun.y < 30) return;
+  for (const [radius, alpha] of [[58, 0.05], [42, 0.07], [30, 0.1], [21, 0.16], [15, 0.26]]) {
+    ctx.globalAlpha = alpha;
+    drawEllipsePixels(ctx, sun.x, sun.y, radius, radius, lightColor('#ffb070', '#ffe9c8', '#ffffff', '#ffb65e'));
+  }
+  ctx.globalAlpha = 1;
+  drawEllipsePixels(ctx, sun.x, sun.y, 10.4, 10.4, lightColor('#ff9a5a', '#ffd9a0', '#fff6d8', '#ff9d52'));
+  drawEllipsePixels(ctx, sun.x - 1, sun.y - 1, 8.4, 8.4, lightColor('#ffb878', '#fff0cc', '#ffffff', '#ffc56e'));
+}
 
 function addMeteor(x, y) {
   if (meteors.length < 5) meteors.push({ x, y, started: time, speed: 44 + random() * 36 });
@@ -4451,25 +4726,37 @@ function drawGuest() {
   ctx.restore();
 }
 
+function drawCabinNow() {
+  ctx.globalAlpha = 1;
+  ctx.drawImage(litCabin.canvas, 0, 0);
+  ctx.globalAlpha = light.windows;
+  if (light.windows > 0) ctx.drawImage(windowGlow, 0, 0);
+  ctx.globalAlpha = light.lantern;
+  if (light.lantern > 0) ctx.drawImage(lanternGlow, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
 function paint(delta) {
   ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
   ctx.imageSmoothingEnabled = false;
+  updateLight();
   updateGuest(delta);
   heavens.draw(ctx, time, pointer);
+  drawSun();
   drawMeteors();
   drawGreatMeteor();
   if (guest.action === 'gaze') drawConstellation(ctx, guest.shape, time - guest.actionStarted);
-  ctx.drawImage(scenery, 0, 0);
+  ctx.drawImage(litScenery.canvas, 0, 0);
   drawWater(time);
-  rider.draw(ctx, time, pointer);
+  inThisLight(() => rider.draw(ctx, time, pointer));
   wildlife.drawFish(ctx, time, delta, pointer);
   drawRipples();
   drawPebble();
   drawSmoke(time);
-  ctx.drawImage(cabin, 0, 0);
-  drawCat(false);
-  drawGuest();
-  drawCat(true);
+  drawCabinNow();
+  inThisLight(() => drawCat(false), 0.35);
+  inThisLight(drawGuest);
+  inThisLight(() => drawCat(true), 0.35);
   drawVisitor();
   drawFishDance();
   wildlife.drawFireflies(ctx, time, delta, pointer);
