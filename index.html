@@ -5068,7 +5068,7 @@ function livelyAudioListener(levels) {
   music.heard = part(0, 128);
   music.bass = part(0, 8);
   music.usual = mix(music.usual, music.bass, 0.04);
-  if (music.bass > 0.04 && music.bass > music.usual * 1.22 && time - music.beatAt > 0.24) {
+  if (music.bass > 0.015 && music.bass > music.usual * 1.22 && time - music.beatAt > 0.24) {
     music.beat = 1;
     music.beatAt = time;
   }
@@ -5077,7 +5077,7 @@ function livelyAudioListener(levels) {
 
 // After six seconds of music he reaches for his guitar. After eight quiet seconds he is free again.
 function updateMusic(delta) {
-  const loud = settings.music && time - music.arrivedAt < 1 && music.heard > 0.008;
+  const loud = settings.music && time - music.arrivedAt < 1 && (music.bass > 0.01 || music.heard > 0.003);
   music.beat = Math.max(0, music.beat - delta * 3.2);
   music.quiet = loud ? 0 : music.quiet + delta;
   music.since = music.quiet > 1.5 ? 0 : music.since + delta;
