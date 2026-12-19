@@ -3507,7 +3507,7 @@ function sendCat(pose, startAt) {
     const [x0, y0] = catSpots[from];
     const [x1, y1] = catSpots[to];
     const leaping = from === 'corner' || to === 'corner';
-    const seconds = leaping ? 0.65 : Math.hypot(x1 - x0, y1 - y0) / 17;
+    const seconds = leaping ? 0.65 : Math.hypot(x1 - x0, y1 - y0) / (weather.stormy && weather.rain > 0.2 ? 38 : 17);
     const leg = { from: [x0, y0], to: [x1, y1], start, seconds, leaping };
     start += seconds + (leaping ? 0.15 : 0.25);
     from = to;
@@ -3602,7 +3602,9 @@ function drawRestingCat(habit) {
   const fussed = petted < 2.4;
   const acting = guest.action;
   const age = acting ? time - guest.actionStarted : 0;
-  const woken = petted < 2 || (acting === 'wake' && age > 0.15 && age < 3);
+  const thunder = time - lightning.started - 0.5; // the sound comes after the light
+  const jumpy = thunder > 0 && thunder < 2.6;
+  const woken = petted < 2 || jumpy || (acting === 'wake' && age > 0.15 && age < 3);
 
   ctx.globalAlpha = 0.35;
   rect(x - 6, y - 1, 13, 1, '#302d38');
@@ -3626,8 +3628,8 @@ function drawRestingCat(habit) {
     const tempted = acting === 'catch' && age > 3.4 && age < 6.2;
     const batting = dancing || tempted;
     const eager = batting || habit === 'watch';
-    const groom = !eager && !fussed && !acting && (time + 9) % 23 < 3.2;
-    const hop = (batting && Math.sin(time * 12) > 0.2) || (fussed && petted < 0.3) ? 2 : 0;
+    const groom = !eager && !fussed && !jumpy && !acting && (time + 9) % 23 < 3.2;
+    const hop = (batting && Math.sin(time * 12) > 0.2) || (fussed && petted < 0.3) || (jumpy && thunder < 0.25) ? 2 : 0;
     const sway = music.playing && !eager ? (Math.floor(music.beatAt * 10) % 2 ? 1 : -1) * (1 + music.beat * 2.4) : Math.sin(time * (eager ? 5 : 1.5)) * (eager ? 2.4 : 1.6);
     // On the corner its tail hangs over the edge, clear of the lantern.
     drawCatTail(ctx, dockCat.spot === 'corner'
@@ -3638,7 +3640,7 @@ function drawRestingCat(habit) {
     const content = fussed || groom;
     const gaze = content ? 0 : pose === 'guitar' || eager || Math.sin(time * 0.37) > 0.5 ? -1 : 0;
     const up = tempted ? 1 : 0;
-    const shut = content || (time + 1.4) % 4.8 > 4.62;
+    const shut = content || (!jumpy && (time + 1.4) % 4.8 > 4.62);
     rect(left + 5 + gaze, top + 5 - up, 1, 1, palette.p);
     // Looking to one side, its far eye comes closer.
     if (shut) {
@@ -3995,7 +3997,8 @@ const lightHours = [
   [15.7, 'day'], [16.6, 'sunset'], [17.2, 'sunset'], [18.1, 'night'], [24, 'night'],
 ];
 // rain, fog and snow are how much of each there is right now, from 0 to 1. cover is the snow lying on the ground.
-const weather = { kind: 'clear', next: 240, hurry: 0, rain: 0, fog: 0, snow: 0, cover: 0 };
+// stormy says that this rain is a thunderstorm, and storm is how strong it is.
+const weather = { kind: 'clear', next: 240, hurry: 0, rain: 0, fog: 0, snow: 0, cover: 0, stormy: false, storm: 0 };
 // What the speakers are playing, as numbers from Lively: how loud it is, and how hard the last beat hit.
 const music = { heard: 0, bass: 0, usual: 0, beat: 0, beatAt: -Infinity, since: 0, quiet: 99, arrivedAt: -Infinity, playing: false };
 // The study timer runs on the computer's clock, so it stays right even when Lively pauses the picture.
@@ -5100,10 +5103,12 @@ function updateWeather(delta) {
   if (showTonight() && settings.weather === 0) {
     Object.assign(weather, { kind: 'clear', next: time + 900, hurry: time + 60 });
   } else if (settings.weather > 0) {
-    weather.kind = ['clear', 'rain', 'snow', 'fog'][settings.weather - 1];
+    weather.kind = ['clear', 'rain', 'snow', 'fog', 'rain'][settings.weather - 1];
+    weather.stormy = settings.weather === 5;
     weather.next = time + 120;
   } else if (time > weather.next) {
     weather.kind = nextWeather();
+    if (weather.kind === 'rain') weather.stormy = random() < 0.35; // one rain in three is a thunderstorm
     weather.next = time + 60 * (weather.kind === 'clear' ? 12 + random() * 23 : 6 + random() * 8);
   }
   const wasWet = weather.rain > 0.3;
@@ -5112,11 +5117,141 @@ function updateWeather(delta) {
     const pace = delta / (time < weather.hurry ? 5 : 20);
     weather[kind] += clamp(target - weather[kind], -pace, pace);
   }
+  weather.storm = clamp(weather.storm + clamp((weather.stormy && weather.rain > 0.7 ? 1 : 0) - weather.storm, -delta / 8, delta / 8), 0, 1);
+  updateLightning();
+  updateRainbow(delta);
   weather.cover = clamp(weather.cover + delta * (weather.snow / 130 - (1 - weather.snow) / 260 - weather.rain / 60), 0, 1);
   umbrella.open += clamp((weather.rain > 0.3 ? 1 : 0) - umbrella.open, -delta / 1.6, delta / 1.6);
   umbrella.head = mix(umbrella.head, clamp(guestCrown.y, 176, 192), 1 - Math.exp(-delta * 5));
   // The cat does not like getting wet: it waits under the eaves until the rain stops.
   if (wasWet !== weather.rain > 0.3 && !guestMoving()) sendCat(guestPoses[guestRotation.index], time);
+}
+
+// ---- Lightning. A bolt every 7 to 18 seconds during a storm. It is always one soft glow that fades, never a flicker,
+// so that it is comfortable to look at.
+const lightning = { next: 0, started: -Infinity, path: [], branches: [], x: 0, seen: true };
+
+function updateLightning() {
+  if (weather.storm < 0.6) {
+    lightning.next = time + 2;
+    return;
+  }
+  if (time < lightning.next) return;
+  const x = VIEW.left + 24 + random() * 230;
+  // It zigzags down from the clouds to behind the mountains.
+  const walk = (fromX, fromY, toY, lean) => {
+    const path = [[fromX, fromY]];
+    let [px, py] = [fromX, fromY];
+    while (py < toY) {
+      py += 4 + random() * 8;
+      px += (random() - 0.5) * 15 + lean;
+      path.push([px, py]);
+    }
+    return path;
+  };
+  const path = walk(x, VIEW.top + 24, WATERLINE - 6, 0);
+  const branches = [2, 4, 6].filter((at) => at < path.length - 2 && random() < 0.75)
+    .map((at) => walk(...path[at], path[at][1] + 18 + random() * 24, random() < 0.5 ? -6 : 6));
+  Object.assign(lightning, { started: time, next: time + 7 + random() * 11, path, branches, x, seen: random() < 0.75 });
+}
+
+// How bright the flash is at this moment, from 0 to 1.
+function flashNow() {
+  const age = time - lightning.started;
+  return age < 0 || age > 1.3 ? 0 : Math.min(1, age / 0.06) * (1 - age / 1.3) ** 1.8;
+}
+
+// Behind the mountains: the clouds light up from inside, with the bolt in front of them.
+function drawLightning() {
+  const flash = flashNow();
+  if (flash <= 0.01) return;
+  const { x, path, branches, seen } = lightning;
+  const glow = ctx.createRadialGradient(x, VIEW.top + 22, 4, x, VIEW.top + 22, 190);
+  glow.addColorStop(0, 'rgba(206,214,255,0.62)');
+  glow.addColorStop(0.4, 'rgba(160,172,240,0.26)');
+  glow.addColorStop(1, 'rgba(130,140,220,0)');
+  ctx.globalAlpha = flash;
+  ctx.fillStyle = glow;
+  ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, WATERLINE - VIEW.top);
+  if (seen) {
+    const { stroke } = guestBrush(ctx);
+    ctx.globalAlpha = Math.min(1, flash * 1.5) * 0.35;
+    stroke(path, 5, '#9fb0ff');
+    ctx.globalAlpha = Math.min(1, flash * 1.7);
+    for (const branch of branches) stroke(branch, 1, '#cfd8ff');
+    stroke(path, 2, '#f4f6ff');
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The flash on everything else, and the bolt broken up on the lake.
+function drawFlash() {
+  const flash = flashNow();
+  if (flash <= 0.01) return;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = flash * 0.13;
+  ctx.fillStyle = '#aab6ff';
+  ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  ctx.fillStyle = '#cfd8ff';
+  for (let i = 0; i < 26; i++) {
+    const y = WATERLINE + 2 + i * 2;
+    const at = Math.round(lightning.x + Math.sin(i * 2.7) * (3 + i * 0.6));
+    if (!isWaterAt(at, y)) continue;
+    ctx.globalAlpha = flash * 0.5 * (1 - i / 28);
+    ctx.fillRect(at, y, 3 + i % 4 * 2, 1);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+// ---- A rainbow, when the sun is out and the rain has just stopped.
+const rainbow = { amount: 0, until: -Infinity, soaked: 0 };
+const rainbowCentre = { x: 214, y: 206 };
+const rainbowLayer = layer((painter) => {
+  const image = painter.createImageData(WIDTH, HEIGHT);
+  const bands = ['#ff6b6b', '#ff9d5c', '#ffd966', '#8fe07a', '#62c8f0', '#6f8cf0', '#a678e0'].map(hexToRgb);
+  for (let y = VIEW.top; y < WATERLINE; y++) {
+    for (let x = VIEW.left; x < VIEW.right; x++) {
+      const distance = Math.hypot(x - rainbowCentre.x, y - rainbowCentre.y);
+      const inner = (128 - distance) / 2; // the main bow: red outside, violet inside
+      const outer = (distance - 146) / 2.2; // the faint second one, the other way round
+      const band = inner >= 0 && inner < 7 ? Math.floor(inner) : outer >= 0 && outer < 7 ? Math.floor(outer) : -1;
+      if (band < 0) continue;
+      const edge = inner >= 0 && inner < 7 ? (band === 0 || band === 6 ? 0.6 : 1) : 0.28;
+      // It is strongest near the ground.
+      image.data.set([...bands[band], 150 * edge * clamp(0.62 + (y - 80) / 190, 0, 1)], (y * WIDTH + x) * 4);
+    }
+  }
+  painter.putImageData(image, 0, 0);
+});
+
+function updateRainbow(delta) {
+  // soaked remembers that it rained properly. Six rains in ten end with a rainbow, if it is light enough.
+  if (weather.rain > 0.8) rainbow.soaked = 1;
+  if (rainbow.soaked && weather.rain < 0.35 && weather.kind === 'clear') {
+    rainbow.soaked = 0;
+    if (light.night < 0.4 && random() < 0.6) rainbow.until = time + 95;
+  }
+  const shown = time < rainbow.until && weather.rain < 0.4 && light.night < 0.6 ? 1 : 0;
+  rainbow.amount = clamp(rainbow.amount + (shown ? delta / 12 : -delta / 14), 0, 1);
+}
+
+function drawRainbow() {
+  if (rainbow.amount <= 0) return;
+  ctx.globalAlpha = guestEase(rainbow.amount) * (1 - light.night) * 0.9;
+  ctx.drawImage(rainbowLayer, 0, 0);
+  ctx.globalAlpha = 1;
+}
+
+function drawRainbowOnLake() {
+  if (rainbow.amount <= 0) return;
+  for (let y = WATERLINE + 1; y < VIEW.bottom; y++) {
+    const depth = y - WATERLINE;
+    const source = Math.round(WATERLINE - 1 - depth * 1.66);
+    ctx.globalAlpha = guestEase(rainbow.amount) * (1 - light.night) * 0.42 * (1 - depth / 90);
+    ctx.drawImage(rainbowLayer, 0, source, 262, 1, Math.round(Math.sin(y * 0.42 + time * 1.5) * (1 + depth * 0.055)), y, 262, 1);
+  }
+  ctx.globalAlpha = 1;
 }
 
 // Where the cat wants to be.
@@ -5154,6 +5289,11 @@ function drawOvercast() {
   ctx.globalAlpha = amount;
   ctx.drawImage(overcast.canvas, drift, 0);
   ctx.drawImage(overcast.canvas, drift - WIDTH, 0);
+  if (weather.storm > 0) {
+    ctx.globalAlpha = weather.storm * 0.5;
+    ctx.fillStyle = lightColor('#0d1124', '#4d4a68', '#3f566b', '#3b2746');
+    ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, WATERLINE - VIEW.top);
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -5233,7 +5373,7 @@ function drawRainOnLake() {
 }
 
 function drawFallingWeather() {
-  const gloom = weather.rain * 0.15 + weather.snow * 0.05;
+  const gloom = weather.rain * 0.15 + weather.snow * 0.05 + weather.storm * 0.14;
   if (gloom > 0.005) {
     ctx.globalAlpha = gloom;
     ctx.fillStyle = lightColor('#141c38', '#6a6488', '#4c6a80', '#4a2f55');
@@ -5242,13 +5382,14 @@ function drawFallingWeather() {
   drawFogBand(188, 6.5, weather.fog * 0.6);
   if (weather.rain > 0.02) {
     ctx.fillStyle = lightColor('#a3b6dc', '#fff0ee', '#f2fbff', '#ffd9c8');
-    for (let i = 0; i < rainDrops.length * weather.rain; i++) {
+    const slant = 0.16 + weather.storm * 0.26;
+    for (let i = 0; i < rainDrops.length * weather.rain * (0.72 + weather.storm * 0.28); i++) {
       const drop = rainDrops[i];
       const fall = (drop.offset + time * drop.speed) % 260;
-      const x = VIEW.left + (drop.x - fall * 0.16 + 420) % 420 - 10;
+      const x = VIEW.left + (drop.x - fall * slant + 420) % 420 - 10;
       const y = VIEW.top - 12 + fall;
       ctx.globalAlpha = drop.alpha;
-      for (let part = 0; part < drop.length; part += 2) ctx.fillRect(Math.round(x - part * 0.16), Math.round(y + part), 1, 2);
+      for (let part = 0; part < drop.length + weather.storm * 3; part += 2) ctx.fillRect(Math.round(x - part * slant), Math.round(y + part), 1, 2);
     }
     // Drops bursting on the roof.
     ctx.globalAlpha = 0.5 * weather.rain;
@@ -5405,7 +5546,7 @@ function drawSnowyBeanie() {
 // ---- Settings. Lively calls this once for every setting when the wallpaper starts, and again whenever one is changed.
 // Anything out of range is ignored or pulled back into range, so a broken settings file cannot break the picture.
 const settingRules = {
-  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 4], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], specialDays: ['specialDays', 0, 5],
+  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 5], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], specialDays: ['specialDays', 0, 5],
   poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30],
 };
 
@@ -6480,7 +6621,9 @@ function paint(delta) {
   drawCloudShow();
   drawBirds();
   drawBalloon();
+  drawRainbow();
   drawOvercast();
+  drawLightning();
   drawMeteors();
   drawGreatMeteor();
   drawFireworks();
@@ -6488,6 +6631,7 @@ function paint(delta) {
   ctx.drawImage(litScenery.canvas, 0, 0);
   drawSnow(farSnow);
   drawWater(time);
+  drawRainbowOnLake();
   drawAuroraOnLake();
   drawFireworksOnLake();
   drawRainOnLake();
@@ -6513,6 +6657,7 @@ function paint(delta) {
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
   drawFallingWeather();
+  drawFlash();
 }
 
 function fit() {
