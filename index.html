@@ -3216,79 +3216,85 @@ function drawGuestAside(ctx, time, pose, act, t) {
 // The cat who lives on the dock: it picks a spot to suit whatever he is doing, and walks or leaps there.
 const catArt = (() => {
   const palette = {
-    o: '#2a2130', G: '#d18a4c', g: '#a9623a', L: '#ebb277', W: '#f4e2cc', p: '#df918c', d: '#5d3430',
+    o: '#2d2b3a', G: '#c5c6d0', g: '#a0a1b3', L: '#dddee5', W: '#f2f1f2', p: '#e0a0a4', d: '#55536a',
   };
   const art = {
     // Eyes and nose are drawn separately, so it can look around.
     sit: [
-      '.o.....o....',
-      'oGo...oGo...',
-      'oGGoooGGo...',
-      'oGGgGgGGo...',
-      'oGGGGGGGo...',
-      'oGGWWWGGo...',
-      '.oWWWWWo....',
-      '..oWGGGooo..',
-      '..oWGGgGGGo.',
-      '..oWGGGgGGGo',
-      '..oWGoGGGGGo',
-      '..oWoWoGGGGo',
+      '..o.....o....',
+      '.opo...opo...',
+      '.oGGoooGGo...',
+      'oGGGGGGGGGo..',
+      'oGGGGGGGGGo..',
+      'oGWWWWWWWGo..',
+      '.oWWWWWWWoo..',
+      'oWWGWWWGWoGo.',
+      '.oWWWWWoGGGGo',
+      '.oGWWWGGgGGGo',
+      '..oGWGGGGgGGo',
+      '.oGWoWGgGGGgo',
+      '.oWWoWWoGGGGo',
     ],
     back: [
-      '..o....o....',
-      '.oGo..oGo...',
-      '.oGGooGGo...',
-      '.oGgGGgGo...',
-      '.oGGggGGo...',
-      '..oGGGGo....',
-      '.ooGggGoo...',
-      '.oGGGGGGo...',
-      'oGGgggGGGo..',
-      'oGGGGGGGGo..',
-      'oGGgggGGGo..',
-      '.oooooooo...',
+      '..o.....o....',
+      '.oGo...oGo...',
+      '.oGGoooGGo...',
+      'oGGGGGGGGGo..',
+      'oGGgGGGgGGo..',
+      'oGGGGGGGGGo..',
+      '.oGGgGgGGoo..',
+      'oGGGGGGGGGGo.',
+      'oGgGGGGGGgGo.',
+      'oGGGgGGgGGGGo',
+      'oGGGGGGGGGGGo',
+      'oGgGGGGGGGgGo',
+      '.oGoGGoGGoGo.',
     ],
     curl: [
-      '.o...o.ooo....',
-      'oGo.oGoGGGoo..',
-      'oGGoGGoGgGGGo.',
-      'oGGGGGGoGgGGGo',
-      'oddGddGoGGgGGo',
-      'oGWpWGGoGGGGGo',
-      '.oWWWooLLLLGo.',
-      '..ooooooooooo.',
+      '.o...o..oooo...',
+      'oGo.oGooGGGGo..',
+      'oGGoGGoGgGGGGo.',
+      'oGGGGGGoGGGgGGo',
+      'oddGddGGoGGGGGo',
+      'oGWpWGGGGoGgGGo',
+      'oWWWWWooGGGGGGo',
+      '.oWWooWWWWWGGo.',
+      '..ooo.ooooooo..',
     ],
     walk: [
-      'o...o.........',
-      'oGooGo........',
-      'oGGGGGoooooo..',
-      'odGdGGGgGgGGo.',
-      'oWpWGGGGGGGGo.',
-      '.oWWoGGGGGGGo.',
-      '..oooGoooGGo..',
-      '...oGo..oGo...',
-      '...ooo..ooo...',
+      'o...o..........',
+      'oGooGo.........',
+      'oGGGGGooooooo..',
+      'oGoGoGGGGgGGGo.',
+      'oWWpWGGgGGGGGGo',
+      'oWWWGGGGGGgGGGo',
+      '.oWWWGgGGGGGGGo',
+      '..oWGWGGWGgGGo.',
+      '...oGGoooGGo...',
+      '...ooo..ooo....',
     ],
     step: [
-      'o...o.........',
-      'oGooGo........',
-      'oGGGGGoooooo..',
-      'odGdGGGgGgGGo.',
-      'oWpWGGGGGGGGo.',
-      '.oWWoGGGGGGGo.',
-      '..ooGGooGGoo..',
-      '..oGooooooGo..',
-      '..oo......oo..',
+      'o...o..........',
+      'oGooGo.........',
+      'oGGGGGooooooo..',
+      'oGoGoGGGGgGGGo.',
+      'oWWpWGGgGGGGGGo',
+      'oWWWGGGGGGgGGGo',
+      '.oWWWGgGGGGGGGo',
+      '..oWGWGGWGgGGo.',
+      '..oGGo...oGGo..',
+      '..ooo.....ooo..',
     ],
     leap: [
-      'o...o.........',
-      'oGooGooooo....',
-      'oGGGGGGgGgoo..',
-      'odGdGGGGGGGGo.',
-      'oWpWGGGGGGGGGo',
-      '.oWWoGGGooGGGo',
-      'oGGoooooo.oGGo',
-      'ooo........ooo',
+      'o...o...........',
+      'oGooGooooooo....',
+      'oGGGGGGGGgGGoo..',
+      'oGoGoGGgGGGGGGo.',
+      'oWWpWGGGGGgGGGGo',
+      'oWWWWGGGGGGGGGGo',
+      '.oWWGGWWGWWoGGGo',
+      'oGGoooooooo.oGGo',
+      'ooo..........ooo',
     ],
   };
 
@@ -3331,10 +3337,11 @@ function drawCatSprite(ctx, name, x, y, facing = -1) {
 
 function drawCatTail(ctx, points) {
   const { rect, stroke } = guestBrush(ctx);
-  stroke(points, 3, catArt.palette.o);
-  stroke(points, 1, catArt.palette.G);
+  stroke(points, 5, catArt.palette.o);
+  stroke(points, 3, catArt.palette.G);
+  stroke(points.slice(1), 1, catArt.palette.L);
   const [x, y] = points[points.length - 1];
-  rect(x, y, 1, 1, catArt.palette.W);
+  rect(x - 1, y - 1, 3, 2, catArt.palette.W);
 }
 
 function drawHearts(ctx, x, y, t, count, length) {
@@ -3402,7 +3409,7 @@ function overCat(x, y) {
   if (guestHoldsCat()) return false;
   const dx = x - guestOffset.x - dockCat.x;
   const dy = y - guestOffset.y - dockCat.y;
-  return Math.abs(dx) <= 7 && dy <= 1 && dy >= -13;
+  return Math.abs(dx) <= 8 && dy <= 1 && dy >= -14;
 }
 
 function petCat() {
@@ -3486,7 +3493,7 @@ function drawRestingCat(habit) {
     // Its ears prick up at a shooting star.
     if (guestWatchingStar()) {
       rect(left + 2, top, 1, 1, palette.L);
-      rect(left + 7, top, 1, 1, palette.L);
+      rect(left + 8, top, 1, 1, palette.L);
     }
   } else {
     // Fish within reach: up goes a paw.
@@ -3498,24 +3505,27 @@ function drawRestingCat(habit) {
     const groom = !eager && !fussed && !acting && (time + 9) % 23 < 3.2;
     const hop = (batting && Math.sin(time * 12) > 0.2) || (fussed && petted < 0.3) ? 2 : 0;
     const sway = Math.sin(time * (eager ? 5 : 1.5)) * (eager ? 2.4 : 1.6);
-    drawCatTail(ctx, [[x + 4, y - 2], [x + 7, y - 2], [x + 9, y - 4], [x + 8 + sway, y - 8]]);
+    // On the corner its tail hangs over the edge, clear of the lantern.
+    drawCatTail(ctx, dockCat.spot === 'corner'
+      ? [[x - 3, y - 3], [x - 8, y - 2], [x - 9, y + 2], [x - 9 + sway * 0.7, y + 6]]
+      : [[x + 4, y - 2], [x + 7, y - 2], [x + 9, y - 4], [x + 8 + sway, y - 8]]);
     const [left, top] = drawCatSprite(ctx, 'sit', x, y - hop);
 
     const content = fussed || groom;
     const gaze = content ? 0 : pose === 'guitar' || eager || Math.sin(time * 0.37) > 0.5 ? -1 : 0;
     const up = tempted ? 1 : 0;
     const shut = content || (time + 1.4) % 4.8 > 4.62;
-    rect(left + 4 + gaze, top + 5 - up, 1, 1, palette.p);
+    rect(left + 5 + gaze, top + 5 - up, 1, 1, palette.p);
     // Looking to one side, its far eye comes closer.
     if (shut) {
-      rect(left + 2, top + 4, 2, 1, palette.d);
-      rect(left + 5, top + 4, 2, 1, palette.d);
+      rect(left + 3, top + 4, 2, 1, palette.d);
+      rect(left + 6, top + 4, 2, 1, palette.d);
     } else {
-      for (const eye of [2, 6 + gaze]) rect(left + eye, top + 4 - up, 1, 2, palette.o);
+      for (const eye of [3, 7 + gaze]) rect(left + eye, top + 4 - up, 1, 2, palette.o);
     }
     if (batting || groom) {
-      const paw = batting ? (Math.sin(time * 14) > 0 ? [-1, 5] : [-2, 8]) : [1, Math.sin(time * 9) > 0 ? 6 : 7];
-      const reach = [[left + 3, top + 9], [left + paw[0], top + paw[1]]];
+      const paw = batting ? (Math.sin(time * 14) > 0 ? [-1, 5] : [-2, 8]) : [2, Math.sin(time * 9) > 0 ? 6 : 7];
+      const reach = [[left + 4, top + 10], [left + paw[0], top + paw[1]]];
       stroke(reach, 3, palette.o);
       stroke(reach, 1, palette.L);
       rect(reach[1][0], reach[1][1], 1, 1, palette.W);
