@@ -1199,6 +1199,33 @@ function createCelestialSky() {
 }
 
 
+function drawButterfly(ctx, x, y, color, beat) {
+  ctx.fillStyle = color;
+  if (beat > 0) {
+    ctx.fillRect(x - 2, y - 1, 2, 2);
+    ctx.fillRect(x + 1, y - 1, 2, 2);
+    ctx.fillRect(x - 1, y, 3, 1);
+  } else {
+    ctx.fillRect(x - 1, y - 2, 1, 2);
+    ctx.fillRect(x + 1, y - 2, 1, 2);
+  }
+  ctx.fillStyle = '#33303c';
+  ctx.fillRect(x, y - 1, 1, 2);
+}
+
+function drawDragonfly(ctx, x, y, color, beat, facing) {
+  ctx.fillStyle = '#f2fbff';
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * 0.6;
+  ctx.fillRect(x, y + (beat > 0 ? -2 : 1), 1, 1);
+  ctx.fillRect(x + 1, y + (beat > 0 ? -1 : 1), 1, 1);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 1, y, 4, 1);
+  ctx.fillStyle = '#1f4a52';
+  ctx.fillRect(facing > 0 ? x + 3 : x - 2, y, 1, 1);
+}
+
 function createWildlife(isWaterAt) {
   const random = seededRandom(274619);
   const flyRadius = 40;
@@ -1215,6 +1242,8 @@ function createWildlife(isWaterAt) {
     flash: random() * Math.PI * 2,
     rhythm: 1.4 + random() * 1.45,
     color: index % 5 === 0 ? '#ffe9a1' : '#efbe77',
+    wings: ['#ffb347', '#35b5c4', '#fff6e4', '#4fc08d', '#ff8fa8', '#3f9fe0'][index % 6],
+    dragonfly: index % 2 === 1,
   }));
 
   const schools = [
@@ -1285,7 +1314,15 @@ function createWildlife(isWaterAt) {
       const x = Math.round(fly.x);
       const y = Math.round(fly.y);
       const flicker = (Math.sin(time * fly.rhythm + fly.flash) + 1) / 2;
-      const alpha = 0.19 + flicker ** 2 * 0.63 + (fleeing ? 0.12 : 0);
+      if (light.day > 0.05) {
+        ctx.globalAlpha = light.day;
+        const beat = Math.sin(time * (fly.dragonfly ? 40 : 13) + fly.flash);
+        if (fly.dragonfly) drawDragonfly(ctx, x, y, fly.wings, beat, Math.sign(fly.vx));
+        else drawButterfly(ctx, x, y, fly.wings, beat);
+      }
+      const glow = 1 - light.day - light.dawn * 0.45;
+      if (glow <= 0.02) continue;
+      const alpha = (0.19 + flicker ** 2 * 0.63 + (fleeing ? 0.12 : 0)) * glow;
       ctx.globalAlpha = alpha * 0.11;
       drawEllipsePixels(ctx, x, y, 3, 2.4, '#ecac65');
       ctx.globalAlpha = alpha * 0.27;
@@ -2681,12 +2718,12 @@ const guestSkyHeads = (() => {
 const guestWatchLength = 1.46;
 
 function guestWatchingStar() {
-  return (time - greatMeteor.started) / greatMeteorSeconds < guestWatchLength;
+  return (time - greatMeteor.started) / greatMeteor.seconds < guestWatchLength;
 }
 
 // The star passes over him a little past halfway.
 function guestSkyHead() {
-  const way = (time - greatMeteor.started) / greatMeteorSeconds;
+  const way = (time - greatMeteor.started) / greatMeteor.seconds;
   if (way < 0.05 || way >= guestWatchLength) return seatedGuestSprites.backHead;
   if (way < 0.28) return guestSkyHeads.farLeft;
   if (way < 0.46) return seatedGuestSprites.backHead;
@@ -3532,7 +3569,7 @@ function drawRestingCat(habit) {
     drawCatTail(ctx, [[x + 3, y - 2], [x + 6, y - 3], [x + 8 + sway * 0.5, y - 6], [x + 7 + sway, y - 9]]);
     const [left, top] = drawCatSprite(ctx, 'back', x, y);
     // Its ears prick up at a shooting star.
-    if (guestWatchingStar()) {
+    if (guestWatchingStar() || cloudShowing()) {
       rect(left + 2, top, 1, 1, palette.L);
       rect(left + 8, top, 1, 1, palette.L);
     }
@@ -3630,6 +3667,13 @@ function drawVisitor() {
   const y = Math.round(visitor.y);
   ctx.save();
   ctx.translate(guestOffset.x, guestOffset.y);
+  if (light.day > 0.5) {
+    ctx.globalAlpha = fade;
+    drawButterfly(ctx, x, y, '#ffb347', Math.sin(time * (resting ? 2.4 : 13)));
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    return;
+  }
   ctx.globalAlpha = fade * flicker * 0.12;
   drawEllipsePixels(ctx, x, y, 6, 5, '#ffd88a');
   ctx.globalAlpha = fade * flicker * 0.4;
@@ -4315,9 +4359,27 @@ const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: nul
 // He changes what he is doing every few minutes, moving from one pose to the next.
 const guestPoses = ['stand', 'mug', 'cat', 'stars', 'telescope', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop', 'nap'];
 const guestPoseSeconds = 150;
+// What suits each time of day. At night he does everything.
+const posesByLight = {
+  night: guestPoses,
+  dawn: ['mug', 'cat', 'stand', 'fishing'],
+  day: ['fishing', 'reading', 'stars', 'laptop', 'telescope', 'nap', 'cat', 'stand', 'mug'],
+  sunset: ['guitar', 'marshmallow', 'stand', 'stars', 'cat', 'mug'],
+};
+
+function phaseNow() {
+  return phases.reduce((best, phase) => (light[phase] > light[best] ? phase : best));
+}
+
+function firstGuestPose() {
+  updateLight();
+  if (guestLateNight()) return guestPoses.indexOf('nap');
+  const choices = posesByLight[phaseNow()];
+  return guestPoses.indexOf(choices[Math.floor(Math.random() * choices.length)]);
+}
 const guestActionSeconds = { sip: 2.2, catch: guestCatchSeconds, strum: 4, ...guestActLengths };
 const guestRotation = {
-  index: guestLateNight() ? guestPoses.indexOf('nap') : Math.floor(Math.random() * guestPoses.length),
+  index: firstGuestPose(),
   since: 0, moveStarted: null, moves: [], next: 0, asked: false,
 };
 settleCat(guestPoses[guestRotation.index]);
@@ -4357,7 +4419,7 @@ function addMeteor(x, y) {
 }
 
 function drawMeteors() {
-  if (time > nextMeteor) {
+  if (time > nextMeteor && starsAreOut()) {
     addMeteor(VIEW.left + 8 + random() * 140, VIEW.top + 4 + random() * 24);
     nextMeteor = time + 20 + random() * 23;
   }
@@ -4379,10 +4441,16 @@ function drawMeteors() {
 
 // Clicking him while he stargazes sends one very bright shooting star across the whole sky.
 const greatMeteorSeconds = 2.1;
-const greatMeteor = { started: -Infinity, y: 0, drop: 0 };
+const greatMeteor = { started: -Infinity, y: 0, drop: 0, kind: 'star', seconds: greatMeteorSeconds };
+
+function starsAreOut() {
+  return light.day + light.dawn * 0.5 < 0.4;
+}
 
 function startGreatMeteor() {
-  if (time - greatMeteor.started < greatMeteorSeconds + 0.9) return;
+  if (time - greatMeteor.started < greatMeteor.seconds + 0.9) return;
+  greatMeteor.kind = starsAreOut() ? 'star' : 'birds';
+  greatMeteor.seconds = greatMeteor.kind === 'star' ? greatMeteorSeconds : 7;
   greatMeteor.started = time;
   greatMeteor.y = VIEW.top + 7 + random() * 9;
   greatMeteor.drop = 30 + random() * 11;
@@ -4390,7 +4458,7 @@ function startGreatMeteor() {
 
 function drawGreatMeteor() {
   const age = time - greatMeteor.started;
-  if (age < 0 || age > greatMeteorSeconds + 0.9) return;
+  if (greatMeteor.kind !== 'star' || age < 0 || age > greatMeteorSeconds + 0.9) return;
   const span = VIEW.width + 40;
   const skyX = (distance) => Math.floor(VIEW.left + distance - 20);
   const travelled = age / greatMeteorSeconds * span;
@@ -4449,6 +4517,174 @@ function drawGreatMeteor() {
   ctx.fillRect(headX - 1, headY - 2, 3, 5);
 }
 
+// Clouds are heaps of round puffs, shaded from below.
+function drawPuffs(painter, puffs, x, y, [bright, middle, shade], floor = Infinity) {
+  for (const [color, dx, dy, shrink] of [[shade, 0, 0, 0], [middle, 0, -1, 1], [bright, -1, -2, 2.4]]) {
+    painter.fillStyle = color;
+    for (const [px, py, radius] of puffs) {
+      const r = radius - shrink;
+      if (r < 0.6) continue;
+      for (let row = -Math.floor(r); row <= Math.floor(r); row++) {
+        const top = Math.round(y + py + dy + row);
+        if (top > floor) break;
+        const half = Math.floor(Math.sqrt(r * r - row * row));
+        painter.fillRect(Math.round(x + px + dx) - half, top, half * 2 + 1, 1);
+      }
+    }
+  }
+}
+
+function cloudColors() {
+  return [
+    lightColor('#4b4c7c', '#ffece0', '#ffffff', '#ffd5a6'),
+    lightColor('#3a3b69', '#f6cbc6', '#e7f1f5', '#f09a88'),
+    lightColor('#2b2d56', '#c19cba', '#bcd3e0', '#97608c'),
+  ];
+}
+
+const clouds = Array.from({ length: 6 }, (_, index) => {
+  const cloudRandom = seededRandom(9127 + index * 331);
+  const width = 26 + cloudRandom() * 26;
+  const count = 5 + Math.floor(width / 9);
+  return {
+    x: index * 72 + cloudRandom() * 24, y: VIEW.top + 16 + [4, 38, 14, 52, 24, 44][index], speed: 1.5 + (index % 2) * 0.12,
+    puffs: Array.from({ length: count }, (_, i) => {
+      const along = i / (count - 1) * 2 - 1;
+      return [along * width / 2, -cloudRandom() * 3, 3 + (1 - Math.abs(along)) * 6 + cloudRandom() * 2.5];
+    }),
+  };
+});
+
+function drawClouds() {
+  const amount = byLight({ night: 0, dawn: 0.7, day: 0.94, sunset: 0.8 });
+  if (amount < 0.02) return;
+  const colors = cloudColors();
+  // The others thin out while one of them is putting on a show.
+  const show = time - cloudShow.started;
+  ctx.globalAlpha = amount * (1 - 0.6 * clamp(Math.min(show, cloudShowSeconds - show), 0, 1));
+  for (const cloud of clouds) {
+    const x = VIEW.left - 40 + (cloud.x + time * cloud.speed) % (VIEW.width + 80);
+    drawPuffs(ctx, cloud.puffs, x, cloud.y, colors, cloud.y + 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Watching clouds by day: click him and one of them turns into something.
+const cloudShapes = [
+  { // a cat
+    puffs: [[24, 23, 10], [17, 23, 8], [31, 23, 8], [13, 8, 2], [14, 11, 3], [16, 15, 5], [35, 8, 2], [34, 11, 3], [32, 15, 5]],
+    marks: [[19, 21, 2, 3], [28, 21, 2, 3], [23, 25, 3, 1]],
+  },
+  { // a fish
+    puffs: [[18, 18, 9], [25, 18, 10], [11, 18, 6], [32, 18, 7], [38, 18, 4], [43, 13, 4], [47, 9, 3], [43, 23, 4], [47, 27, 3]],
+    marks: [[12, 15, 2, 2]],
+  },
+  { // a guitar
+    puffs: [[11, 27, 9], [20, 20, 7], [26, 15, 3], [29, 12, 3], [33, 9, 3], [36, 6, 3], [40, 3, 4], [12, 25, 8], [16, 23, 7]],
+    marks: [[11, 24, 4, 4]],
+  },
+];
+const cloudShowSeconds = 11;
+const cloudShow = { started: -Infinity, shape: 2 };
+
+function cloudShowing() {
+  return time - cloudShow.started < cloudShowSeconds;
+}
+
+function drawCloudShow() {
+  if (!cloudShowing()) return;
+  const age = time - cloudShow.started;
+  const { puffs, marks } = cloudShapes[cloudShow.shape];
+  const formed = guestEase(Math.min(guestPhase(age, 0.8, 3), 1 - guestPhase(age, 8.2, 10)));
+  const x = 180 + age * 1.1;
+  const y = VIEW.top + 5;
+  ctx.globalAlpha = Math.min(1, age / 1.2, (cloudShowSeconds - age) / 1.4) * 0.97;
+  drawPuffs(ctx, puffs.map(([px, py, radius], i) => [
+    mix(6 + i * 4.6, px, formed), mix(21 - Math.sin(i / 8 * Math.PI) * 5, py, formed), mix(5 + Math.sin(i / 8 * Math.PI) * 3, radius, formed),
+  ]), x, y, cloudColors());
+  if (formed > 0.85) {
+    ctx.globalAlpha = (formed - 0.85) / 0.15;
+    ctx.fillStyle = lightColor('#2b2d56', '#a97fa6', '#84a9c2', '#7d4a7a');
+    for (const [mx, my, width, height] of marks) ctx.fillRect(Math.round(x) + mx, y + my, width, height);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// A flock in a V. Their wings beat a little out of step.
+function drawBirds() {
+  const age = time - greatMeteor.started;
+  if (greatMeteor.kind !== 'birds' || age < 0 || age > greatMeteor.seconds + 1.5) return;
+  const lead = VIEW.left - 20 + age / greatMeteor.seconds * (VIEW.width + 40);
+  ctx.fillStyle = lightColor('#1c2238', '#4a4668', '#2f4a60', '#3a2444');
+  for (let i = 0; i < 11; i++) {
+    const rank = Math.ceil(i / 2);
+    const x = Math.round(lead - rank * 8 - (i % 2));
+    const y = Math.round(greatMeteor.y + 20 + Math.sin(age * 0.9) * 5 + (i % 2 ? -1 : 1) * rank * 4 + Math.sin(time * 1.7 + i) * 1.2);
+    const wing = Math.round(Math.sin(time * 11 + i * 0.8) * 1.4);
+    ctx.fillRect(x - 1, y, 3, 1);
+    ctx.fillRect(x - 3, y - wing, 2, 1);
+    ctx.fillRect(x + 2, y - wing, 2, 1);
+  }
+}
+
+// A hot-air balloon rises from behind the mountains now and then by day, or when he looks through the telescope.
+const balloonSeconds = 78;
+const balloon = { started: -Infinity, next: 90, flame: -Infinity };
+
+function balloonAt() {
+  const age = time - balloon.started;
+  if (age < 0 || age > balloonSeconds) return null;
+  return {
+    x: 286 - age * 2.5, y: mix(172, 88, guestEase(clamp(age / 15, 0, 1))) + Math.sin(time * 0.5) * 2,
+    fade: clamp((balloonSeconds - age) / 4, 0, 1),
+  };
+}
+
+function launchBalloon() {
+  if (!balloonAt()) balloon.started = time;
+  balloon.next = time + 400 + random() * 400;
+}
+
+function drawBalloon() {
+  if (time > balloon.next) {
+    if (light.day > 0.8) launchBalloon();
+    else balloon.next = time + 60;
+  }
+  const place = balloonAt();
+  if (!place) return;
+  const x = Math.round(place.x);
+  const y = Math.round(place.y);
+  ctx.globalAlpha = place.fade;
+  drawEllipsePixels(ctx, x, y - 12, 9, 9, lightColor('#3a2a44', '#8a5a70', '#a8484c', '#5a2c48'));
+  for (let row = -8; row <= 8; row++) {
+    const half = Math.floor(8 * Math.sqrt(1 - (row / 8.6) ** 2));
+    for (let dx = -half; dx <= half; dx++) {
+      const stripe = Math.floor((dx / (half + 0.5) + 1) * 2.5);
+      ctx.fillStyle = ['#e2574c', '#fff0d6', '#f2a541', '#fff0d6', '#c2433f'][stripe];
+      ctx.fillRect(x + dx, y - 12 + row, 1, 1);
+    }
+  }
+  ctx.fillStyle = '#8f3f3c';
+  ctx.fillRect(x - 4, y - 4, 9, 1);
+  ctx.fillRect(x - 3, y - 3, 1, 4);
+  ctx.fillRect(x + 3, y - 3, 1, 4);
+  if (time - balloon.flame < 1.6) {
+    ctx.fillStyle = Math.sin(time * 30) > 0 ? '#ffdf8a' : '#ff9a4a';
+    ctx.fillRect(x, y - 3, 1, 3);
+    ctx.fillRect(x - 1, y - 2, 3, 1);
+  }
+  ctx.fillStyle = '#6b4632';
+  ctx.fillRect(x - 3, y + 1, 7, 4);
+  ctx.fillStyle = '#a87448';
+  ctx.fillRect(x - 3, y + 1, 7, 1);
+  ctx.globalAlpha = 1;
+}
+
+function overBalloon(x, y) {
+  const place = balloonAt();
+  return Boolean(place) && Math.abs(x - place.x) <= 9 && y > place.y - 22 && y < place.y + 5;
+}
+
 function addRipple(x, y, strength = 1) {
   if (ripples.length >= 12) ripples.shift();
   ripples.push({ x, y, started: time, strength });
@@ -4494,10 +4730,13 @@ function guestMoving() {
   return guestRotation.moveStarted !== null;
 }
 
-// What comes next: the next pose in the list, unless it is late at night, when he would rather sleep.
+// What comes next: the door goes through every pose in turn. Left alone, he picks what suits the time of day,
+// and late at night he would rather sleep.
 function nextGuestPose() {
-  if (guestLateNight() && !guestRotation.asked) return guestPoses.indexOf('nap');
-  return (guestRotation.index + 1) % guestPoses.length;
+  if (guestRotation.asked) return (guestRotation.index + 1) % guestPoses.length;
+  if (guestLateNight()) return guestPoses.indexOf('nap');
+  const choices = posesByLight[phaseNow()];
+  return guestPoses.indexOf(choices[(choices.indexOf(guestPoses[guestRotation.index]) + 1) % choices.length]);
 }
 
 function startGuestMove() {
@@ -4530,7 +4769,7 @@ function clickDoor() {
 
 // The rider tips his hat, and he waves back, unless he is busy or asleep.
 function waveBack() {
-  if (guestMoving() || guest.throwing || guest.action || guestWatchingStar() || guestPoses[guestRotation.index] === 'nap') return;
+  if (guestMoving() || guest.throwing || guest.action || guestWatchingStar() || cloudShowing() || guestPoses[guestRotation.index] === 'nap') return;
   Object.assign(guest, { action: 'wave', actionStarted: time });
 }
 
@@ -4538,7 +4777,13 @@ function clickGuest() {
   if (guestMoving() || guest.throwing || guest.action) return;
   const pose = guestPoses[guestRotation.index];
   if (pose === 'stand') startPebbleThrow();
-  else if (pose === 'stars') startGreatMeteor();
+  else if (pose === 'stars') {
+    // By day he watches the clouds and the birds in turn.
+    if (!starsAreOut() && greatMeteor.kind === 'birds' && !cloudShowing() && !guestWatchingStar()) {
+      Object.assign(cloudShow, { started: time, shape: (cloudShow.shape + 1) % cloudShapes.length });
+      greatMeteor.kind = 'star';
+    } else if (!cloudShowing()) startGreatMeteor();
+  }
   else {
     guest.action = {
       mug: 'sip', fishing: 'catch', guitar: 'strum', marshmallow: 'toast', reading: 'page',
@@ -4548,6 +4793,7 @@ function clickGuest() {
     guest.splashes = 0;
     if (pose === 'fishing') guest.catchColors = jumpColors[Math.floor(random() * jumpColors.length)];
     if (pose === 'guitar') startFishDance();
+    if (pose === 'telescope' && !starsAreOut()) launchBalloon();
     if (pose === 'telescope') guest.shape = (guest.shape + 1 + Math.floor(random() * 3)) % guestConstellations.length;
   }
 }
@@ -4581,7 +4827,7 @@ function updateGuest(delta) {
     }
   }
 
-  const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar();
+  const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
   if (free && time - guestRotation.since > guestPoseSeconds) {
     startGuestMove();
   } else if (free && time > nextYawn) {
@@ -4743,9 +4989,13 @@ function paint(delta) {
   updateGuest(delta);
   heavens.draw(ctx, time, pointer);
   drawSun();
+  drawClouds();
+  drawCloudShow();
+  drawBirds();
+  drawBalloon();
   drawMeteors();
   drawGreatMeteor();
-  if (guest.action === 'gaze') drawConstellation(ctx, guest.shape, time - guest.actionStarted);
+  if (guest.action === 'gaze' && starsAreOut()) drawConstellation(ctx, guest.shape, time - guest.actionStarted);
   ctx.drawImage(litScenery.canvas, 0, 0);
   drawWater(time);
   inThisLight(() => rider.draw(ctx, time, pointer));
@@ -4834,7 +5084,8 @@ canvas.addEventListener('pointerdown', (event) => {
     wildlife.splash(x, y, time);
     pointer.lastDrag = time;
   } else if (isSkyAt(x, y)) {
-    if (!heavens.click(x, y, time)) addMeteor(x - 17, y - 6);
+    if (overBalloon(x, y)) balloon.flame = time;
+    else if (!heavens.click(x, y, time) && starsAreOut()) addMeteor(x - 17, y - 6);
   }
 });
 
