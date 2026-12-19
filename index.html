@@ -2330,6 +2330,7 @@ const guestMoves = {
 const guestPoseMoves = {
   stand: { place: 'spot', enter: [], leave: [] },
   mug: { place: 'seat', enter: [['fetch', 1.5, 0, 1, 'mug']], leave: [['fetch', 1.3, 1, 0, 'mug']] },
+  cat: { place: 'seat', enter: [['scene', 3.4, 0, 1, 'cat']], leave: [['scene', 2.4, 1, 0, 'cat']] },
   stars: { place: 'planks', enter: [], leave: [] },
   fishing: { place: 'seat', enter: [['fetch', 2.2, 0, 1, 'fishing']], leave: [['fetch', 1.8, 1, 0, 'fishing']] },
   marshmallow: { place: 'seat', enter: [['scene', 4.2, 0, 1, 'marshmallow']], leave: [['scene', 3, 1, 0, 'marshmallow']] },
@@ -2648,7 +2649,7 @@ function guestSkyHead() {
 // The newer poses. Each scene describes him for one moment: ready runs from 0 (nothing in his hands) to 1
 // (settled), and while a click reaction plays, act names it and t is its age in seconds. The way into a pose
 // and the pose itself are the same drawing, so they always join up.
-const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2 };
+const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4 };
 const guestSeat = { x: 310, y: 204, leftFoot: 225, rightFoot: 225 };
 const guestMarshmallow = { startedAt: 0 };
 
@@ -2965,6 +2966,38 @@ const guestScenes = {
     };
   },
 
+  // The cat on his lap. Click: a proper fuss, with hearts.
+  cat(ctx, time, ready, act, t) {
+    const petting = act === 'pet';
+    const along = ready === 1 ? (Math.sin(time * (petting ? 8 : 1.7)) + 1) / 2 : 0.5;
+    // He pats his lap to call it.
+    const pat = ready > 0.12 && ready < 0.38 && Math.sin(ready * 75) > 0 ? 8 : 10;
+    const near = guestKeys(ready, [
+      [0.4, guestArms.lap.near], [0.5, [[1, 3], [-3, 7], [-2, 9]]], [0.64, [[1, 3], [-3, 7], [-2, 9]]],
+      [0.82, [[1, 3], [-2, 7], [4 + along * 5, 5]]],
+    ]);
+    const far = guestKeys(ready, [
+      [0.38, [[13, 3], [16, 8], [9, pat]]], [0.48, [[13, 3], [18, 6], [19, 8]]], [0.64, [[13, 3], [18, 6], [19, 8]]],
+      [0.82, [[13, 3], [17, 8], [14, 10]]],
+    ]);
+    const prop = ready < 0.42 ? null : () => {
+      if (ready < 0.62) {
+        const leap = guestPhase(ready, 0.42, 0.62);
+        drawCatSprite(ctx, 'leap', mix(dockCat.x, 318, leap), mix(dockCat.y, 216, leap) - Math.sin(leap * Math.PI) * 11, -1);
+        return;
+      }
+      drawLapCat(ctx, time, 318, 217, petting);
+      if (petting) drawHearts(ctx, 318, 202, t, 6, guestActLengths.pet);
+    };
+    return {
+      ...guestSeat, near, far, prop,
+      look: ready < 0.6 && ready > 0.06 ? 1 : undefined,
+      eyes: petting ? 'happy' : ready > 0.75 ? 'down' : null,
+      mouth: ready > 0.6 ? 'smile' : null,
+      nod: ready > 0.75 ? 1 : 0,
+    };
+  },
+
 };
 
 function drawGuestScene(ctx, time, pose, ready, act, t, look) {
@@ -3111,7 +3144,7 @@ function drawHearts(ctx, x, y, t, count, length) {
 const catSpots = { beside: [336, 207], porch: [342, 201], corner: [298, 216], behind: [317, 207] };
 // Where it likes to be for each pose, and what it does there.
 const catHabits = {
-  stand: ['porch', 'sit'], mug: ['beside', 'sit'], stars: ['beside', 'back'],
+  stand: ['porch', 'sit'], mug: ['beside', 'sit'], cat: ['beside', 'sit'], stars: ['beside', 'back'],
   fishing: ['corner', 'watch'], marshmallow: ['beside', 'sit'], guitar: ['corner', 'sit'],
   reading: ['beside', 'curl'], laptop: ['beside', 'sit'],
 };
@@ -3150,7 +3183,15 @@ function updateCat() {
   Object.assign(dockCat, { x, y, habit: dockCat.nextHabit, nextHabit: null, route: [] });
 }
 
+// True while he has the cat on his lap (or it is leaping there), so it is drawn in his arms instead.
+function guestHoldsCat() {
+  const move = guestCurrentMove();
+  if (!move) return guestPoses[guestRotation.index] === 'cat';
+  return move.name === 'scene' && move.thing === 'cat' && move.p >= 0.42;
+}
+
 function overCat(x, y) {
+  if (guestHoldsCat()) return false;
   const dx = x - guestOffset.x - dockCat.x;
   const dy = y - guestOffset.y - dockCat.y;
   return Math.abs(dx) <= 7 && dy <= 1 && dy >= -13;
@@ -3178,7 +3219,7 @@ function catInFront() {
 }
 
 function drawCat(front) {
-  if (catInFront() !== front) return;
+  if (guestHoldsCat() || catInFront() !== front) return;
   ctx.save();
   ctx.translate(guestOffset.x, guestOffset.y);
   const leg = dockCat.route.find((part) => time >= part.start && time < part.start + part.seconds);
@@ -3707,7 +3748,7 @@ const guestOffset = { x: cabinX(321) - 321, y: cabinY(198) - 212 };
 const pebbleThrowDuration = 1.78;
 const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: null, actionStarted: 0, splashes: 0, catchColors: null };
 // He changes what he is doing every few minutes, moving from one pose to the next.
-const guestPoses = ['stand', 'mug', 'stars', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop'];
+const guestPoses = ['stand', 'mug', 'cat', 'stars', 'fishing', 'marshmallow', 'guitar', 'reading', 'laptop'];
 const guestPoseSeconds = 150;
 const guestActionSeconds = { sip: 2.2, catch: guestCatchSeconds, strum: 4, ...guestActLengths };
 const guestRotation = {
@@ -3873,8 +3914,8 @@ function startGuestMove() {
   const next = nextGuestPose();
   const from = guestPoses[guestRotation.index];
   Object.assign(guestRotation, { next, moves: planGuestMoves(from, guestPoses[next]), moveStarted: time });
-  // The cat waits until the fire bowl is out of its way.
-  sendCat(guestPoses[next], time + 0.3 + (from === 'marshmallow' ? guestMoveSeconds(guestPoseMoves[from].leave) : 0));
+  // The cat waits until it is off his lap.
+  sendCat(guestPoses[next], time + 0.3 + (from === 'cat' || from === 'marshmallow' ? guestMoveSeconds(guestPoseMoves[from].leave) : 0));
 }
 
 function guestCurrentMove() {
@@ -3882,7 +3923,7 @@ function guestCurrentMove() {
 }
 
 // Clicking him: a pebble skip when standing, a sip, a fish reeled in and caught, a song that makes fish jump,
-// a shooting star, a burning marshmallow, a story, or a program that finally works.
+// a shooting star, a burning marshmallow, a story, a program that finally works, or a fuss for the cat.
 function overDoor(x, y) {
   return x >= cabinX(350) && x < cabinX(366) && y >= cabinY(149) && y < cabinY(183);
 }
@@ -3900,7 +3941,7 @@ function clickGuest() {
   else {
     guest.action = {
       mug: 'sip', fishing: 'catch', guitar: 'strum', marshmallow: 'toast', reading: 'page',
-      laptop: 'code',
+      laptop: 'code', cat: 'pet',
     }[pose];
     guest.actionStarted = time;
     guest.splashes = 0;
