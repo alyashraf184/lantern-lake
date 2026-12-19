@@ -26,3 +26,4 @@ Small facts about the lake.
 - Music makes the cat's tail keep time.
 - Deer come to drink on the far shore.
 - An owl sits on the roof at night.
+- Ducks cross the lake by day.
