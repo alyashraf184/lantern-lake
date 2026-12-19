@@ -1536,6 +1536,65 @@ const dockGuestSprites = (() => {
   };
 })();
 
+// ---- What he wears: the grey hoodie, a scarf on top of it in the cold, or a T-shirt in summer.
+const wardrobe = { tee: false, scarf: false, key: '' };
+// The T-shirt is the hoodie with its greys swapped for sea green.
+const teeInks = {
+  '#958881': '#5fa39b', '#79747a': '#4a8784', '#63616e': '#3b6c70', '#b09987': '#8cc7b9', '#383440': '#3b6c70', '#3e3d50': '#2b4c58',
+  '#696d7f': '#3b6c70', '#545665': '#2f5660', '#858999': '#5fa39b',
+};
+const teeSprites = new Map();
+
+function dressed(runs) {
+  if (!wardrobe.tee) return runs;
+  if (!teeSprites.has(runs)) teeSprites.set(runs, runs.map(([x, y, width, color]) => [x, y, width, teeInks[color] || color]));
+  return teeSprites.get(runs);
+}
+
+// Bare arms below short sleeves.
+function armInk(color) {
+  if (!wardrobe.tee) return color;
+  return color === '#8c8183' ? '#be895f' : color === '#716a77' || color === '#645f6c' ? '#ac745a' : color;
+}
+
+function drawShortSleeve(stroke, shoulder, elbow, far) {
+  if (!wardrobe.tee) return;
+  const cuff = [mix(shoulder[0], elbow[0], 0.62), mix(shoulder[1], elbow[1], 0.62)].map(Math.round);
+  stroke([shoulder, cuff], 5, '#2c2a38');
+  stroke([shoulder, cuff], 3, far ? '#3f7479' : '#5fa39b');
+}
+
+// x and y are the top left corner of his chest. From the front the ends hang down on one side.
+function drawScarf(rect, x, y, behind = false) {
+  if (!wardrobe.scarf) return;
+  const [dark, red, light] = ['#7c2a36', '#bd4740', '#e88a70'];
+  if (behind) {
+    rect(x + 1, y + 1, 13, 4, dark);
+    rect(x + 2, y + 1, 11, 3, red);
+    for (const at of [3, 7, 11]) rect(x + at, y + 1, 1, 3, light);
+    rect(x + 8, y + 4, 4, 8, dark);
+    rect(x + 8, y + 4, 3, 7, red);
+    rect(x + 8, y + 6, 3, 1, light);
+    rect(x + 8, y + 9, 3, 1, light);
+    return;
+  }
+  rect(x + 2, y, 12, 4, dark);
+  rect(x + 3, y, 10, 1, red);
+  rect(x + 2, y + 1, 12, 2, red);
+  for (const at of [4, 8, 12]) rect(x + at, y, 1, 3, light);
+  rect(x + 9, y + 3, 5, 7, dark);
+  rect(x + 10, y + 3, 3, 6, red);
+  rect(x + 10, y + 4, 3, 1, light);
+  rect(x + 10, y + 7, 3, 1, light);
+}
+
+function updateWardrobe() {
+  const cold = weather.snow > 0.4 || weather.cover > 0.3;
+  const wearing = [null, 'hoodie', 'scarf', 'tee'][settings.clothes]
+    || (cold || seasonShare('winter') > 0.5 ? 'scarf' : seasonShare('summer') > 0.5 ? 'tee' : 'hoodie');
+  Object.assign(wardrobe, { tee: wearing === 'tee', scarf: wearing === 'scarf', key: `${settings.clothes} ${settings.season}` });
+}
+
 // His original standing pose, unchanged.
 function drawStandingGuest(ctx, time, look = 0, gesture = null, progress = 0) {
   function rect(x, y, width, height, color) {
@@ -1579,29 +1638,45 @@ function drawStandingGuest(ctx, time, look = 0, gesture = null, progress = 0) {
   ctx.globalAlpha = 1;
 
   sprite(dockGuestSprites.legs, 316, 204);
+  const cuffs = guestBrush(ctx).stroke;
   sleeve(326, shoulderY, 330, 198 - breathing, 5, '#2c2a39');
-  sleeve(327, shoulderY, 330, 198 - breathing, 3, '#645f6c');
+  sleeve(327, shoulderY, 330, 198 - breathing, 3, armInk('#645f6c'));
+  drawShortSleeve(cuffs, [327, shoulderY], [330, 198 - breathing], true);
   sleeve(315, shoulderY, elbowX, elbowY, 5, '#2c2a38');
-  sleeve(315, shoulderY, elbowX, elbowY, 3, '#8c8183');
-  sprite(dockGuestSprites.torso, 314, 191 - breathing);
+  sleeve(315, shoulderY, elbowX, elbowY, 3, armInk('#8c8183'));
+  drawShortSleeve(cuffs, [315, shoulderY], [elbowX, elbowY], false);
+  sprite(dressed(dockGuestSprites.torso), 314, 191 - breathing);
   if (breathing) rect(317, 203, 10, 1, '#3e3d50');
 
-  rect(319, 195 - breathing, 1, 4, '#3c3945');
-  rect(324, 195 - breathing, 1, 3, '#3c3945');
+  if (!wardrobe.tee) {
+    rect(319, 195 - breathing, 1, 4, '#3c3945');
+    rect(324, 195 - breathing, 1, 3, '#3c3945');
+  }
   for (const [x, y, width] of [[317, 198, 2], [320, 198, 2], [323, 198, 1], [325, 197, 2], [319, 199, 2], [322, 199, 3]]) {
-    rect(x, y - breathing, width, 1, '#46434e');
+    rect(x, y - breathing, width, 1, wardrobe.tee ? '#d5eee2' : '#46434e');
   }
   sleeve(330, 198 - breathing, 326, pocketY, 5, '#2c2a39');
-  sleeve(330, 198 - breathing, 326, pocketY, 3, '#716a77');
+  sleeve(330, 198 - breathing, 326, pocketY, 3, armInk('#716a77'));
   sleeve(elbowX, elbowY, handX, handY, 5, '#2c2a38');
-  sleeve(elbowX, elbowY, handX, handY, 3, '#8c8183');
+  sleeve(elbowX, elbowY, handX, handY, 3, armInk('#8c8183'));
 
   // The pouch lip covers the ends of the sleeves when the hands are tucked inside.
-  rect(320, pocketY - 1, 5, 1, '#a19492');
-  rect(318, pocketY, 8, 2, '#77717a');
-  rect(318, pocketY + 2, 8, 1, '#4e4957');
-  rect(318, pocketY, 1, 2, '#413d49');
-  rect(325, pocketY, 1, 2, '#413d49');
+  if (wardrobe.tee) {
+    // No pocket: he holds one hand in the other.
+    rect(322, pocketY, 4, 3, '#704a44');
+    rect(322, pocketY, 3, 2, '#ac745a');
+    if (leavesPocket <= 0.45) {
+      rect(318, pocketY, 5, 3, '#704a44');
+      rect(318, pocketY, 4, 2, '#be895f');
+    }
+  } else {
+    rect(320, pocketY - 1, 5, 1, '#a19492');
+    rect(318, pocketY, 8, 2, '#77717a');
+    rect(318, pocketY + 2, 8, 1, '#4e4957');
+    rect(318, pocketY, 1, 2, '#413d49');
+    rect(325, pocketY, 1, 2, '#413d49');
+  }
+  drawScarf(rect, 314, 191 - breathing);
 
   if (leavesPocket > 0.45) {
     rect(handX - 1, handY - 1, 3, 4, '#704a44');
@@ -1821,14 +1896,16 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
     ctx.globalAlpha = 1;
     const arm = (points, fill, skin) => {
       stroke(points, 5, outline);
-      stroke(points, 3, fill);
+      stroke(points, 3, armInk(fill));
+      drawShortSleeve(stroke, points[0], points[1], fill === farSleeve);
       const [handX, handY] = points[2];
       rect(handX - 2, handY + 1, 5, 3, outline);
       rect(handX - 1, handY + 1, 3, 2, skin);
     };
     // His body is turned a touch to the left: the far arm tucks behind him, the near one overlaps his side.
     arm([[325, 202], [328, 205], [328, 208]], farSleeve, '#ac745a');
-    sprite(seatedGuestSprites.backTorso, backX, backY);
+    sprite(dressed(seatedGuestSprites.backTorso), backX, backY);
+    drawScarf(rect, backX, backY, true);
     arm([[315, 202], [312, 206], [312, 210]], nearSleeve, '#be895f');
     sprite(guestSkyHead(), backX, backY - 11 + breath);
     // The lantern beside him warms his left side.
@@ -1843,7 +1920,9 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
   function sleeve(points, fill) {
     const absolute = points.map(at);
     stroke(absolute, 5, outline);
-    stroke(absolute, 3, fill);
+    stroke(absolute, 3, armInk(fill));
+    const far = points[0] === arms.far[0];
+    if (far || points[0] === arms.near[0]) drawShortSleeve(stroke, absolute[0], absolute[1], far);
   }
   function hand([x, y]) {
     const [hx, hy] = at([x, y]);
@@ -1873,19 +1952,23 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
   sprite(seatedGuestSprites.seatedLegs, torsoX + 2, torsoY + 13);
   sleeve(arms.far.slice(0, 2), '#645f6c');
   sleeve(arms.near.slice(0, 2), nearSleeve);
-  sprite(dockGuestSprites.torso, torsoX, torsoY);
+  sprite(dressed(dockGuestSprites.torso), torsoX, torsoY);
 
   // The original drawstrings, faded chest print, and front pocket.
-  rect(torsoX + 5, torsoY + 4, 1, 4, '#3c3945');
-  rect(torsoX + 10, torsoY + 4, 1, 3, '#3c3945');
-  for (const [x, y, width] of [[3, 7, 2], [6, 7, 2], [9, 7, 1], [11, 6, 2], [5, 8, 2], [8, 8, 3]]) {
-    rect(torsoX + x, torsoY + y, width, 1, '#46434e');
+  if (!wardrobe.tee) {
+    rect(torsoX + 5, torsoY + 4, 1, 4, '#3c3945');
+    rect(torsoX + 10, torsoY + 4, 1, 3, '#3c3945');
   }
-  rect(torsoX + 6, torsoY + 9, 5, 1, '#a19492');
-  rect(torsoX + 4, torsoY + 10, 8, 2, '#77717a');
-  rect(torsoX + 4, torsoY + 12, 8, 1, '#4e4957');
-  rect(torsoX + 4, torsoY + 10, 1, 2, '#413d49');
-  rect(torsoX + 11, torsoY + 10, 1, 2, '#413d49');
+  for (const [x, y, width] of [[3, 7, 2], [6, 7, 2], [9, 7, 1], [11, 6, 2], [5, 8, 2], [8, 8, 3]]) {
+    rect(torsoX + x, torsoY + y, width, 1, wardrobe.tee ? '#d5eee2' : '#46434e');
+  }
+  if (!wardrobe.tee) {
+    rect(torsoX + 6, torsoY + 9, 5, 1, '#a19492');
+    rect(torsoX + 4, torsoY + 10, 8, 2, '#77717a');
+    rect(torsoX + 4, torsoY + 12, 8, 1, '#4e4957');
+    rect(torsoX + 4, torsoY + 10, 1, 2, '#413d49');
+    rect(torsoX + 11, torsoY + 10, 1, 2, '#413d49');
+  }
 
   if (pose === 'mug' && !lift) {
     for (let i = 0; i < 3; i++) {
@@ -1898,6 +1981,7 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
 
   sprite(dockGuestSprites.head, headX, headY);
   drawOriginalFace(ctx, headX, headY, time, look, sip > 0.85);
+  if (sip < 0.5) drawScarf(rect, torsoX, torsoY);
 
   sleeve(arms.far.slice(1), farSleeve);
   sleeve(arms.near.slice(1), nearSleeve);
@@ -2115,7 +2199,8 @@ function drawFrontGuest(ctx, time, figure) {
   const at = ([px, py]) => [x + px, y + py];
   const sleeve = (points, fill) => {
     stroke(points.map(at), 5, '#2c2a38');
-    stroke(points.map(at), 3, fill);
+    stroke(points.map(at), 3, armInk(fill));
+    if (points[0] === near[0] || points[0] === far[0]) drawShortSleeve(stroke, at(points[0]), at(points[1]), points[0] === far[0]);
   };
   const hand = (point) => {
     const [hx, hy] = at(point).map(Math.round);
@@ -2123,6 +2208,7 @@ function drawFrontGuest(ctx, time, figure) {
     rect(hx - 1, hy - 1, 2, 3, '#be895f');
   };
   const pocket = () => {
+    if (wardrobe.tee) return;
     rect(x + 6, y + 9, 5, 1, '#a19492');
     rect(x + 4, y + 10, 8, 2, '#77717a');
     rect(x + 4, y + 12, 8, 1, '#4e4957');
@@ -2145,11 +2231,13 @@ function drawFrontGuest(ctx, time, figure) {
   if (!kneesUp) legs(x + 2, y + 13, leftFoot, rightFoot, knees);
   if (!reaching) sleeve(far.slice(0, 2), '#645f6c');
   if (!nearBehind) sleeve(near.slice(0, 2), '#8c8183');
-  sprite(dockGuestSprites.torso, x, y);
-  rect(x + 5, y + 4, 1, 4, '#3c3945');
-  rect(x + 10, y + 4, 1, 3, '#3c3945');
+  sprite(dressed(dockGuestSprites.torso), x, y);
+  if (!wardrobe.tee) {
+    rect(x + 5, y + 4, 1, 4, '#3c3945');
+    rect(x + 10, y + 4, 1, 3, '#3c3945');
+  }
   for (const [px, py, width] of [[3, 7, 2], [6, 7, 2], [9, 7, 1], [11, 6, 2], [5, 8, 2], [8, 8, 3]]) {
-    rect(x + px, y + py, width, 1, '#46434e');
+    rect(x + px, y + py, width, 1, wardrobe.tee ? '#d5eee2' : '#46434e');
   }
   pocket();
   if (kneesUp) legs(x + 2, y + 13, leftFoot, rightFoot, knees);
@@ -2157,6 +2245,7 @@ function drawFrontGuest(ctx, time, figure) {
   const headY = y - 14 + Math.round(figure.nod || 0);
   const face = x + headX;
   Object.assign(guestCrown, { x: face + 7, y: headY });
+  if (figure.nod >= 2) drawScarf(rect, x, y);
   sprite(dockGuestSprites.head, face, headY);
   if (turn) {
     ctx.save();
@@ -2176,11 +2265,16 @@ function drawFrontGuest(ctx, time, figure) {
     ctx.globalAlpha = 1;
   }
 
+  if (!figure.nod || figure.nod < 2) drawScarf(rect, x, y);
   if (!reaching) sleeve(far.slice(1), '#716a77');
-  if (tucked === 'far') pocket();
+  if (tucked === 'far') {
+    pocket();
+    if (wardrobe.tee) hand(far[2]);
+  }
   if (!nearBehind) sleeve(near.slice(1), '#8c8183');
   if (tucked === true) {
     pocket();
+    if (wardrobe.tee) [far[2], near[2]].forEach(hand);
     return;
   }
   if (!reaching && prop && !propLast) prop(at);
@@ -2203,7 +2297,8 @@ function drawBackGuest(ctx, time, figure) {
   const arm = (points, fill, skin) => {
     const placed = points.map(([px, py]) => [x + px, y + py]);
     stroke(placed, 5, '#2c2a38');
-    stroke(placed, 3, fill);
+    stroke(placed, 3, armInk(fill));
+    drawShortSleeve(stroke, placed[0], placed[1], points === figure.right);
     const [handX, handY] = placed[2].map(Math.round);
     rect(handX - 2, handY + 1, 5, 3, '#2c2a38');
     rect(handX - 1, handY + 1, 3, 2, skin);
@@ -2215,7 +2310,8 @@ function drawBackGuest(ctx, time, figure) {
   const headFirst = drop > 0 && !figure.headLast;
   if (headFirst) sprite(head, headLeft, y - 11 + drop);
   arm(figure.right, '#716a77', '#ac745a');
-  sprite(seatedGuestSprites.backTorso, x, y);
+  sprite(dressed(seatedGuestSprites.backTorso), x, y);
+  drawScarf(rect, x, y, true);
   arm(figure.left, '#8c8183', '#be895f');
   const breath = settled === 1 && Math.sin(time * 1.4) > 0.8 ? 1 : 0;
   if (!headFirst) sprite(head, headLeft, y - 11 + drop + breath);
@@ -3993,7 +4089,7 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0, season: 0 };
+const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0, season: 0, clothes: 0 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
@@ -5812,7 +5908,7 @@ function drawSnowyBeanie() {
 // ---- Settings. Lively calls this once for every setting when the wallpaper starts, and again whenever one is changed.
 // Anything out of range is ignored or pulled back into range, so a broken settings file cannot break the picture.
 const settingRules = {
-  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 5], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], season: ['season', 0, 4], specialDays: ['specialDays', 0, 5],
+  timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 5], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], season: ['season', 0, 4], clothes: ['clothes', 0, 3], specialDays: ['specialDays', 0, 5],
   poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30],
 };
 
@@ -6067,6 +6163,7 @@ function startPebbleThrow() {
 }
 
 function updateGuest(delta) {
+  if (wardrobe.key !== `${settings.clothes} ${settings.season}`) updateWardrobe();
   const x = pointer.x - guestOffset.x;
   const y = pointer.y - guestOffset.y;
   const pose = guestPoses[guestRotation.index];
@@ -6099,6 +6196,7 @@ function updateGuest(delta) {
   }
   if (guestMoving() && time - guestRotation.moveStarted >= guestMoveSeconds(guestRotation.moves)) {
     Object.assign(guestRotation, { index: guestRotation.next, since: time, moveStarted: null });
+    updateWardrobe();
     guest.look = 0;
     const arrived = guestPoses[guestRotation.index];
     // The float has just landed on the water.
