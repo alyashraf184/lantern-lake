@@ -1645,6 +1645,10 @@ function drawOriginalFace(ctx, headX, faceY, time, look, eyesClosed = false) {
 // pose: 'stand', 'mug', 'stars', 'fishing' or 'guitar'. gesture is the click reaction in progress
 // ('skip', 'sip', 'catch' or 'strum') and progress runs from 0 to 1 while it plays.
 function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose = 'stand') {
+  if (gesture === 'wave' || gesture === 'yawn') {
+    drawGuestAside(ctx, time, pose, gesture, progress * guestActLengths[gesture]);
+    return;
+  }
   if (guestScenes[pose]) {
     drawGuestScene(ctx, time, pose, 1, gesture, gesture ? progress * guestActLengths[gesture] : 0, look);
     return;
@@ -2652,7 +2656,7 @@ function guestSkyHead() {
 // The newer poses. Each scene describes him for one moment: ready runs from 0 (nothing in his hands) to 1
 // (settled), and while a click reaction plays, act names it and t is its age in seconds. The way into a pose
 // and the pose itself are the same drawing, so they always join up.
-const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7 };
+const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, wave: 2.8, yawn: 2.8 };
 const guestSeat = { x: 310, y: 204, leftFoot: 225, rightFoot: 225 };
 const guestMarshmallow = { startedAt: 0 };
 
@@ -3159,6 +3163,52 @@ const guestScenes = {
 function drawGuestScene(ctx, time, pose, ready, act, t, look) {
   const figure = guestScenes[pose](ctx, time, ready, act, t);
   if (figure) drawFrontGuest(ctx, time, { ...figure, look: figure.look === undefined ? look : figure.look });
+}
+
+// Any front-facing pose as it looks at rest, so a wave or a yawn can be laid over it.
+function guestRestingFigure(ctx, time, pose) {
+  if (pose === 'stand') {
+    return { x: 314, y: 191, leftFoot: 213, rightFoot: 213, near: guestArms.pocket.near, far: guestArms.pocket.far, tucked: 'far' };
+  }
+  if (guestScenes[pose]) return guestScenes[pose](ctx, time, 1, null, 0);
+  const arms = guestArms[pose];
+  return { ...guestSeat, near: arms.near, far: arms.far, prop: guestProps[pose](ctx, time, 1, arms.far[2]) };
+}
+
+// Waving back at the rider, or a big yawn, on top of whatever he was doing.
+function drawGuestAside(ctx, time, pose, act, t) {
+  const amount = guestEase(act === 'wave' ? guestPulse(t, 0.35, guestActLengths.wave, 0.35) : guestPulse(t, 0, guestActLengths.yawn, 0.5));
+  const swing = act === 'wave' ? Math.sin(t * 11) * 2 * amount : 0;
+  const blend = (from, to) => from.map((joint, i) => joint.map((value, k) => mix(value, to[i][k], amount)));
+  if (pose === 'stars' || pose === 'telescope') {
+    const seated = pose === 'stars';
+    if (!seated) drawTelescope(ctx, 1, 1);
+    drawBackGuest(ctx, time, {
+      ...(seated ? { x: 313, y: 197, leftFoot: 210, rightFoot: 210, settled: 1, right: guestBackArms.planted.right }
+        : { x: 313, y: 189, leftFoot: 211, rightFoot: 211, right: guestBackArms.side.right, headLast: true }),
+      left: blend(seated ? guestBackArms.planted.left : guestBackArms.telescope.left, [[2, 5], [-4, 1], [-6 + swing, -6]]),
+      head: amount > 0.3 || !seated ? 'turningHead' : 'up',
+    });
+    return;
+  }
+  const figure = guestRestingFigure(ctx, time, pose);
+  if (act === 'wave') {
+    drawFrontGuest(ctx, time, {
+      ...figure, near: blend(figure.near, [[1, 3], [-4, 0], [-5 + swing, -7]]),
+      look: -1, eyes: null, mouth: amount > 0.5 ? 'smile' : null, nod: 0,
+    });
+    return;
+  }
+  // Standing, he stretches both arms; sitting, he covers his mouth.
+  const deep = amount > 0.6;
+  const standing = pose === 'stand';
+  drawFrontGuest(ctx, time, {
+    ...figure, look: 0, tucked: standing && amount < 0.15,
+    near: blend(figure.near, standing ? [[1, 3], [-4, -2], [-1, -10]] : [[1, 3], [-4, 4], [3, 1]]),
+    far: standing ? blend(figure.far, [[13, 3], [18, -2], [15, -10]]) : figure.far,
+    y: figure.y - (deep && standing ? 1 : 0),
+    eyes: amount > 0.4 ? 'closed' : figure.eyes, mouth: deep ? 'yawn' : figure.mouth, nod: deep ? -1 : figure.nod,
+  });
 }
 
 // The cat who lives on the dock: it picks a spot to suit whatever he is doing, and walks or leaps there.
@@ -3912,6 +3962,7 @@ const guestRotation = {
   since: 0, moveStarted: null, moves: [], next: 0,
 };
 settleCat(guestPoses[guestRotation.index]);
+let nextYawn = 40;
 const pebblePath = [
   { time: 0.51, x: 308, y: 191, rise: 0 },
   { time: 0.85, x: 286, y: 217, rise: 4 },
@@ -4090,6 +4141,12 @@ function clickDoor() {
   if (!guestMoving()) guestRotation.since = -Infinity;
 }
 
+// The rider tips his hat, and he waves back, unless he is busy or asleep.
+function waveBack() {
+  if (guestMoving() || guest.throwing || guest.action || guestWatchingStar() || guestPoses[guestRotation.index] === 'nap') return;
+  Object.assign(guest, { action: 'wave', actionStarted: time });
+}
+
 function clickGuest() {
   if (guestMoving() || guest.throwing || guest.action) return;
   const pose = guestPoses[guestRotation.index];
@@ -4140,6 +4197,9 @@ function updateGuest(delta) {
   const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar();
   if (free && time - guestRotation.since > guestPoseSeconds) {
     startGuestMove();
+  } else if (free && time > nextYawn) {
+    nextYawn = time + 55 + random() * 60;
+    if (['stand', 'mug', 'cat', 'fishing', 'reading', 'laptop'].includes(pose)) Object.assign(guest, { action: 'yawn', actionStarted: time });
   }
   if (guestMoving() && time - guestRotation.moveStarted >= guestMoveSeconds(guestRotation.moves)) {
     Object.assign(guestRotation, { index: guestRotation.next, since: time, moveStarted: null });
@@ -4364,6 +4424,7 @@ canvas.addEventListener('pointerdown', (event) => {
     clickDoor();
   } else if (rider.hit(x, y)) {
     rider.click(time);
+    waveBack();
   } else if (isWaterAt(x, y)) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
