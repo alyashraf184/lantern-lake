@@ -1370,6 +1370,8 @@ const dockGuestSprites = (() => {
   }
 
   return {
+    palette,
+    compile,
     head: compile([
       '.....ooooo.....',
       '...ooCcrccoo...',
@@ -1416,7 +1418,8 @@ const dockGuestSprites = (() => {
   };
 })();
 
-function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0) {
+// His original standing pose, unchanged.
+function drawStandingGuest(ctx, time, look = 0, gesture = null, progress = 0) {
   function rect(x, y, width, height, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, width, height);
@@ -1515,6 +1518,344 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0) {
   rect(321, faceY + 10, 1, 1, '#c7916b');
   rect(319, faceY + 11, 4, 1, '#242129');
   rect(320, faceY + 12, 3, 1, '#a46667');
+}
+
+
+// Seated poses for the original dock character. The front-facing poses reuse his original head,
+// face, hoodie and jeans pixels; the side view is drawn in the same colours.
+const seatedGuestSprites = (() => {
+  // His original colours, plus the glasses, mouth and guitar tones from his face drawing.
+  const palette = {
+    o: '#282735', q: '#3e3d50', u: '#545665', r: '#696d7f', c: '#858999', C: '#a1a2aa',
+    p: '#958881', n: '#79747a', h: '#63616e', H: '#b09987', d: '#383440',
+    W: '#d09b76', w: '#bb8566', m: '#ac745a', s: '#8c5e54', f: '#674540', b: '#1d1c23', B: '#353239',
+    j: '#393747', k: '#484656', l: '#585364', t: '#757070', z: '#9c8c81',
+    g: '#3a2a32', e: '#6d687b', L: '#b57d65', R: '#958586', G: '#c2b1a9', M: '#242129', P: '#a46667',
+    A: '#dca46a', a: '#b97a44', D: '#2a1a12', Y: '#f0c48a',
+  };
+
+  function compile(rows) {
+    return rows.flatMap((row, y) => {
+      const runs = [];
+      let start = 0;
+      while (start < row.length) {
+        let end = start + 1;
+        while (end < row.length && row[end] === row[start]) end++;
+        if (row[start] !== '.') runs.push([start, y, end - start, palette[row[start]]]);
+        start = end;
+      }
+      return runs;
+    });
+  }
+
+  const nearLeg = (kick) => [
+    '..ooooooooo.',
+    '.okkkkkkkkko',
+    'okjjjjjjjjjo',
+    'okjjjoooooo.',
+    kick ? 'okjjo.......' : '.okjjo......',
+    kick ? 'okjjo.......' : '.okjjo......',
+    kick ? 'otjjo.......' : '.otjjo......',
+    kick ? 'zzztto......' : 'ozzztto.....',
+    kick ? 'oooooo......' : 'ooooooo.....',
+  ];
+
+  return {
+    palette,
+    compile,
+    // His original legs without the waistband: knees on the dock edge, shins over the water.
+    seatedLegs: dockGuestSprites.compile([
+      '.olkkjojkjo.',
+      '.olkkjojkjo.',
+      '.olkkjojkjo.',
+      '.olkkjojkjo.',
+      '.olkjjojkjo.',
+      '.otkjjojkto.',
+      'oztttjojztt.',
+      'oooooo.ooooo',
+    ]),
+    // Stargazing, side-on: his head turned away from us, face tipped up to the sky behind the lake.
+    lookBack: compile([
+      '................',
+      '......oooooo....',
+      '....ooCcCcrcoo..',
+      '..ooCcCcrcrcrco.',
+      '.gpCcCcrcrcrcruo',
+      'gLepCcrcrcrcrcuo',
+      'WwwpCcrcrcrcrcuo',
+      'oMwwpcrcrcrcrcuo',
+      'oPbwwpcrcrcrcruo',
+      'obbbwwprcrcrcruo',
+      '.obbbbwpprcrppuo',
+      '..obbbbsppppruo.',
+      '...oobbbqqqqqo..',
+      '.....oonnppno...',
+      '......onpHpo....',
+      '.......oooo.....',
+    ]),
+    sideTorso: compile([
+      '.......oooo.',
+      '......onpHpo',
+      '..oooonppHpo',
+      '.onpdnpppnho',
+      '.onpdppppnho',
+      'onppdppppnho',
+      'onpppppppnho',
+      'onppppppnnho',
+      'onpppppnnnho',
+      'oHppppnnnnho',
+      'oqnnnnnnnnqo',
+      'ojjjjjjjjjjo',
+      'oooooooooooo',
+    ]),
+    sideLegs: [0, 1].map((kick) => compile(nearLeg(kick))),
+    farLeg: compile(nearLeg(0).map((row) => row.replace(/[kl]/g, 'j').replace(/z/g, 't'))),
+    guitar: compile([
+      '..oooooo..',
+      '.oAYAAAAo.',
+      'oAYAAAAAAo',
+      'oAAAADDAao',
+      'oAAAADDAao',
+      'oAAAAAAaao',
+      '.oaAAAaao.',
+      '..oooooo..',
+    ]),
+  };
+})();
+
+// His original glasses, eyes, nose and mouth, drawn over the original head at any position.
+function drawOriginalFace(ctx, headX, faceY, time, look, eyesClosed = false) {
+  const dx = headX - 314;
+  function rect(x, y, width, height, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + dx, y, width, height);
+  }
+  rect(317, faceY + 7, 3, 1, '#3a2a32');
+  rect(323, faceY + 7, 3, 1, '#3a2a32');
+  rect(317, faceY + 8, 3, 2, '#b57d65');
+  rect(323, faceY + 8, 3, 2, '#a87766');
+  for (const x of [316, 320, 322, 326]) rect(x, faceY + 8, 1, 2, '#6d687b');
+  rect(317, faceY + 10, 3, 1, '#958586');
+  rect(323, faceY + 10, 3, 1, '#8c818a');
+  rect(321, faceY + 8, 1, 1, '#c2b1a9');
+  rect(316, faceY + 8, 1, 1, '#c0ac9e');
+  rect(326, faceY + 8, 1, 1, '#a8a3b0');
+
+  const blink = eyesClosed || (time + 2.2) % 6.25 > 6.05;
+  const gaze = Math.sign(look) * (Math.abs(look) > 0.26 ? 1 : 0);
+  if (blink) {
+    rect(317, faceY + 9, 3, 1, '#59404a');
+    rect(323, faceY + 9, 3, 1, '#59404a');
+  } else {
+    rect(318 + gaze, faceY + 9, 1, 1, '#382631');
+    rect(324 + gaze, faceY + 9, 1, 1, '#382631');
+    rect(318 + gaze, faceY + 8, 1, 1, '#6b4b48');
+    rect(324 + gaze, faceY + 8, 1, 1, '#6b4b48');
+  }
+  rect(321, faceY + 10, 1, 1, '#c7916b');
+  rect(319, faceY + 11, 4, 1, '#242129');
+  rect(320, faceY + 12, 3, 1, '#a46667');
+}
+
+// pose: 'stand', 'mug', 'stars', 'fishing' or 'guitar'. gesture is the click reaction in progress
+// ('skip', 'sip', 'catch' or 'strum') and progress runs from 0 to 1 while it plays.
+function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose = 'stand') {
+  if (pose === 'stand') {
+    drawStandingGuest(ctx, time, look, gesture, progress);
+    return;
+  }
+
+  const torsoX = 310;
+  const torsoY = 204;
+  const headX = 310;
+  const headY = 190;
+  const outline = '#2c2a38';
+  const nearSleeve = '#8c8183';
+  const farSleeve = '#716a77';
+
+  function rect(x, y, width, height, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, width, height);
+  }
+
+  function sprite(runs, x, y) {
+    for (const [left, top, width, color] of runs) rect(x + left, y + top, width, 1, color);
+  }
+
+  function stroke(points, width, color) {
+    ctx.fillStyle = color;
+    for (let i = 1; i < points.length; i++) {
+      const [x0, y0] = points[i - 1];
+      const [x1, y1] = points[i];
+      const steps = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let step = 0; step <= steps; step++) {
+        const x = Math.round(x0 + (x1 - x0) * step / steps);
+        const y = Math.round(y0 + (y1 - y0) * step / steps);
+        ctx.fillRect(x - Math.floor(width / 2), y - Math.floor(width / 2), width, width);
+      }
+    }
+  }
+
+  if (pose === 'stars') {
+    // Sitting on the end of the dock, side-on, legs over the water, looking up at the sky.
+    const side = seatedGuestSprites;
+    const kick = Math.sin(time * 1.6) > 0.55 ? 1 : 0;
+    const headX = 288;
+    const headY = 190;
+    const torsoX = 291;
+    const torsoY = 203;
+    sprite(side.farLeg, 286, 211);
+    sprite(side.sideLegs[kick], 284, 211);
+    sprite(side.lookBack, headX, headY);
+    sprite(side.sideTorso, torsoX, torsoY);
+    // Across the body the sleeve is outlined with a soft fold colour, not a hard line.
+    stroke([[296, 207], [298, 211], [300, 214]], 5, '#5a5563');
+    stroke([[296, 207], [298, 211], [300, 214]], 3, nearSleeve);
+    rect(299, 213, 3, 3, '#704a44');
+    rect(299, 213, 2, 2, '#be895f');
+    // Warm light from the lantern catches his back.
+    ctx.globalAlpha = 0.35;
+    rect(301, 196, 1, 6, '#f2c38a');
+    rect(301, 206, 1, 7, '#f2c38a');
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  // Points are relative to the torso's top-left corner.
+  const at = ([x, y]) => [torsoX + x, torsoY + y];
+  function sleeve(points, fill) {
+    const absolute = points.map(at);
+    stroke(absolute, 5, outline);
+    stroke(absolute, 3, fill);
+  }
+  function hand([x, y]) {
+    const [hx, hy] = at([x, y]);
+    rect(hx - 1, hy - 1, 3, 4, '#704a44');
+    rect(hx - 1, hy - 1, 2, 3, '#be895f');
+  }
+
+  const sip = gesture === 'sip' ? guestEase(clamp(Math.min(progress / 0.28, (1 - progress) / 0.28), 0, 1)) : 0;
+  const lift = Math.round(sip * 10);
+  const strumming = gesture === 'strum';
+  const arms = {
+    mug: {
+      near: [[1, 3], [-1, 8 - Math.round(sip * 3)], [5, 10 - lift]],
+      far: [[13, 3], [16, 8 - Math.round(sip * 3)], [9, 10 - lift]],
+    },
+    fishing: { near: [[1, 3], [-1, 8], [5, 10]], far: [[13, 3], [15, 8], [8, 10]] },
+    guitar: {
+      near: [[1, 3], [-1, 8], [4, 10 + (Math.sin(time * (strumming ? 22 : 7)) > (strumming ? 0 : 0.6) ? 1 : 0)]],
+      far: [[13, 3], [16, 6], [16, 1]],
+    },
+  }[pose];
+
+  ctx.globalAlpha = 0.35;
+  rect(torsoX + 1, torsoY + 13, 13, 1, '#1f1c27');
+  ctx.globalAlpha = 1;
+
+  sprite(seatedGuestSprites.seatedLegs, torsoX + 2, torsoY + 13);
+  sleeve(arms.far.slice(0, 2), '#645f6c');
+  sleeve(arms.near.slice(0, 2), nearSleeve);
+  sprite(dockGuestSprites.torso, torsoX, torsoY);
+
+  // The original drawstrings, faded chest print, and front pocket.
+  rect(torsoX + 5, torsoY + 4, 1, 4, '#3c3945');
+  rect(torsoX + 10, torsoY + 4, 1, 3, '#3c3945');
+  for (const [x, y, width] of [[3, 7, 2], [6, 7, 2], [9, 7, 1], [11, 6, 2], [5, 8, 2], [8, 8, 3]]) {
+    rect(torsoX + x, torsoY + y, width, 1, '#46434e');
+  }
+  rect(torsoX + 6, torsoY + 9, 5, 1, '#a19492');
+  rect(torsoX + 4, torsoY + 10, 8, 2, '#77717a');
+  rect(torsoX + 4, torsoY + 12, 8, 1, '#4e4957');
+  rect(torsoX + 4, torsoY + 10, 1, 2, '#413d49');
+  rect(torsoX + 11, torsoY + 10, 1, 2, '#413d49');
+
+  if (pose === 'mug' && !lift) {
+    for (let i = 0; i < 3; i++) {
+      const age = (time * 0.45 + i / 3) % 1;
+      ctx.globalAlpha = (1 - age) * 0.4;
+      rect(Math.round(torsoX + 7 + Math.sin(age * 6 + i * 2) * 1.2), Math.round(torsoY + 6 - age * 6), 1, 2, '#e9e3ee');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  sprite(dockGuestSprites.head, headX, headY);
+  drawOriginalFace(ctx, headX, headY, time, look, sip > 0.85);
+
+  sleeve(arms.far.slice(1), farSleeve);
+  sleeve(arms.near.slice(1), nearSleeve);
+
+  if (pose === 'guitar') {
+    // The neck rests in his left hand; the body sits on his lap under the strumming hand.
+    const [nx, ny] = at([9, 9]);
+    const [tx, ty] = at([20, -2]);
+    stroke([[nx, ny], [tx, ty]], 3, '#282735');
+    stroke([[nx, ny], [tx, ty]], 1, '#8a5c3a');
+    rect(tx - 1, ty - 2, 3, 3, '#282735');
+    rect(tx, ty - 1, 2, 2, '#4a3226');
+    sprite(seatedGuestSprites.guitar, torsoX + 1, torsoY + 6);
+  }
+
+  if (pose === 'mug') {
+    const mx = torsoX + 5;
+    const my = torsoY + 8 - lift;
+    rect(mx, my, 5, 5, '#282735');
+    rect(mx + 1, my, 3, 1, '#f3dcc6');
+    rect(mx + 1, my + 1, 3, 3, '#c4604b');
+    rect(mx + 1, my + 1, 1, 3, '#e08a6a');
+  } else if (pose === 'fishing') {
+    // A rod held out over the lake; the float rides the ripples.
+    const catching = gesture === 'catch';
+    const jerk = catching ? guestEase(clamp((progress - 0.16) / 0.12, 0, 1)) * (1 - guestEase(clamp((progress - 0.75) / 0.25, 0, 1))) : 0;
+    const [bx, by] = at([8, 11]);
+    const [tx, ty] = at([-22 + Math.round(jerk * 2), -9 - Math.round(jerk * 5)]);
+    stroke([[bx, by], [tx, ty]], 1, '#4a3324');
+    stroke([[bx - 1, by - 1], [Math.round(mix(bx, tx, 0.45)), Math.round(mix(by, ty, 0.45)) - 1]], 1, '#8a6040');
+    const bob = Math.round(Math.sin(time * 2.1) * 0.6);
+    const bite = catching && progress < 0.18 ? 2 : 0;
+    const floatX = 283;
+    const floatY = 233 + bob + bite - Math.round(jerk);
+    const sag = 3 * (1 - jerk * 0.8);
+    ctx.globalAlpha = 0.55;
+    for (let i = 0; i <= 60; i++) {
+      const f = i / 60;
+      rect(Math.round(mix(tx, floatX, f)), Math.round(mix(ty, floatY - 2, f) + Math.sin(f * Math.PI) * sag), 1, 1, '#d7dde6');
+    }
+    ctx.globalAlpha = 0.5;
+    rect(floatX - 3, 235, 7, 1, '#a3bbc7');
+    ctx.globalAlpha = 1;
+    rect(floatX - 1, floatY - 2, 2, 1, '#e0473c');
+    if (!bite) rect(floatX - 1, floatY - 1, 2, 1, '#f2efe8');
+    const leap = (progress - 0.22) / 0.56;
+    if (catching && leap > 0 && leap < 1) {
+      const fishX = Math.round(mix(floatX, floatX - 8, leap));
+      const fishY = Math.round(234 - Math.sin(leap * Math.PI) * 16);
+      rect(fishX - 1, fishY - 1, 6, 4, '#282735');
+      rect(fishX, fishY, 4, 2, '#e6ecef');
+      rect(fishX, fishY, 4, 1, '#a9bccb');
+      rect(fishX + 4, fishY + (leap < 0.5 ? 1 : -1), 1, 2, '#e6a04c');
+      rect(fishX, fishY + 1, 1, 1, '#2b3242');
+    }
+  } else if (pose === 'guitar') {
+    const notes = strumming ? 4 : 2;
+    for (let i = 0; i < notes; i++) {
+      const age = (time * (strumming ? 0.75 : 0.3) + i / notes) % 1;
+      ctx.globalAlpha = Math.sin(age * Math.PI) * 0.8;
+      const x = Math.round(torsoX - 3 - age * 5 + Math.sin(age * 9) * 1.5);
+      const y = Math.round(torsoY + 4 - age * 16);
+      rect(x, y, 2, 2, '#f2d7a0');
+      rect(x + 1, y - 3, 1, 3, '#f2d7a0');
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  hand(arms.near[arms.near.length - 1]);
+  hand(arms.far[arms.far.length - 1]);
+}
+
+// Eases a 0..1 value so movements start and stop gently.
+function guestEase(value) {
+  return value * value * (3 - 2 * value);
 }
 
 
@@ -1948,7 +2289,17 @@ const ripples = [];
 const meteors = [];
 const guestOffset = { x: cabinX(321) - 321, y: cabinY(198) - 212 };
 const pebbleThrowDuration = 1.78;
-const guest = { throwing: false, started: 0, look: 0, nextBounce: 1 };
+const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: null, actionStarted: 0, splashed: false };
+// He changes what he is doing every few minutes, fading out and back in.
+const guestPoses = ['stand', 'mug', 'stars', 'fishing', 'guitar'];
+const guestPoseSeconds = 150;
+const guestFadeSeconds = 1.4;
+const guestActionSeconds = { sip: 2.2, catch: 2.4, strum: 2.2 };
+const guestRotation = { index: Math.floor(Math.random() * guestPoses.length), since: 0, fadeStarted: null };
+const guestLayer = document.createElement('canvas');
+guestLayer.width = WIDTH;
+guestLayer.height = HEIGHT;
+const guestLayerContext = guestLayer.getContext('2d');
 const pebblePath = [
   { time: 0.51, x: 308, y: 191, rise: 0 },
   { time: 0.85, x: 286, y: 217, rise: 4 },
@@ -2017,7 +2368,27 @@ function drawRipples() {
 function overGuest(x, y) {
   const spriteX = x - guestOffset.x;
   const spriteY = y - guestOffset.y;
-  return spriteX >= 310 && spriteX <= 333 && spriteY >= 176 && spriteY <= 213;
+  const pose = guestPoses[guestRotation.index];
+  if (pose === 'stand') return spriteX >= 310 && spriteX <= 333 && spriteY >= 176 && spriteY <= 213;
+  if (pose === 'stars') return spriteX >= 283 && spriteX <= 305 && spriteY >= 189 && spriteY <= 220;
+  return spriteX >= 305 && spriteX <= 330 && spriteY >= 189 && spriteY <= 228;
+}
+
+function guestFading() {
+  return guestRotation.fadeStarted !== null;
+}
+
+// Clicking him: a pebble skip when standing, a sip, a bite on the line, a strum, or a shooting star.
+function clickGuest() {
+  if (guestFading() || guest.throwing || guest.action) return;
+  const pose = guestPoses[guestRotation.index];
+  if (pose === 'stand') startPebbleThrow();
+  else if (pose === 'stars') addMeteor(36 + random() * 110, 10 + random() * 26);
+  else {
+    guest.action = { mug: 'sip', fishing: 'catch', guitar: 'strum' }[pose];
+    guest.actionStarted = time;
+    guest.splashed = false;
+  }
 }
 
 function startPebbleThrow() {
@@ -2030,9 +2401,34 @@ function startPebbleThrow() {
 function updateGuest(delta) {
   const x = pointer.x - guestOffset.x;
   const y = pointer.y - guestOffset.y;
-  const nearby = Number.isFinite(pointer.activeAt) && Math.hypot(x - 321, y - 188) < 53;
-  const look = nearby ? clamp((x - 321) / 14, -1, 1) : 0;
+  const pose = guestPoses[guestRotation.index];
+  const [faceX, faceY] = pose === 'stand' ? [321, 188] : [317, 199];
+  const nearby = pose !== 'stars' && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
+  const look = nearby ? clamp((x - faceX) / 14, -1, 1) : 0;
   guest.look = mix(guest.look, look, 1 - Math.exp(-delta * 9));
+
+  if (guest.action) {
+    const age = time - guest.actionStarted;
+    if (guest.action === 'catch' && !guest.splashed && age >= guestActionSeconds.catch * 0.78) {
+      guest.splashed = true;
+      addRipple(275 + guestOffset.x, 235 + guestOffset.y, 0.7);
+      wildlife.splash(275 + guestOffset.x, 235 + guestOffset.y, time);
+    }
+    if (age >= guestActionSeconds[guest.action]) guest.action = null;
+  }
+
+  if (!guestFading() && !guest.throwing && !guest.action && time - guestRotation.since > guestPoseSeconds) {
+    guestRotation.fadeStarted = time;
+  }
+  if (guestFading()) {
+    const age = time - guestRotation.fadeStarted;
+    if (age >= guestFadeSeconds / 2 && guestRotation.since < guestRotation.fadeStarted) {
+      guestRotation.index = (guestRotation.index + 1) % guestPoses.length;
+      guestRotation.since = time;
+      guest.look = 0;
+    }
+    if (age >= guestFadeSeconds) guestRotation.fadeStarted = null;
+  }
 
   if (!guest.throwing) return;
   const age = time - guest.started;
@@ -2060,6 +2456,32 @@ function drawPebble() {
   ctx.fillRect(x, y, 2, 1);
 }
 
+function drawGuest() {
+  const fadeAge = guestFading() ? time - guestRotation.fadeStarted : null;
+  const opacity = fadeAge === null ? 1 : clamp(Math.abs(fadeAge - guestFadeSeconds / 2) / (guestFadeSeconds / 2), 0, 1);
+  if (opacity <= 0) return;
+  const target = opacity < 1 ? guestLayerContext : ctx;
+  if (opacity < 1) guestLayerContext.clearRect(0, 0, WIDTH, HEIGHT);
+  let gesture = null;
+  let progress = 0;
+  if (guest.throwing) {
+    gesture = 'skip';
+    progress = clamp((time - guest.started) / pebbleThrowDuration, 0, 1);
+  } else if (guest.action) {
+    gesture = guest.action;
+    progress = clamp((time - guest.actionStarted) / guestActionSeconds[guest.action], 0, 1);
+  }
+  target.save();
+  target.translate(guestOffset.x, guestOffset.y);
+  drawDockGuest(target, time, guest.look, gesture, progress, guestPoses[guestRotation.index]);
+  target.restore();
+  if (opacity < 1) {
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(guestLayer, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+}
+
 function paint(delta) {
   ctx.imageSmoothingEnabled = false;
   updateGuest(delta);
@@ -2073,11 +2495,7 @@ function paint(delta) {
   drawPebble();
   drawSmoke(time);
   ctx.drawImage(cabin, 0, 0);
-  ctx.save();
-  ctx.translate(guestOffset.x, guestOffset.y);
-  const progress = guest.throwing ? clamp((time - guest.started) / pebbleThrowDuration, 0, 1) : 0;
-  drawDockGuest(ctx, time, guest.look, guest.throwing ? 'skip' : null, progress);
-  ctx.restore();
+  drawGuest();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
 }
@@ -2140,7 +2558,7 @@ canvas.addEventListener('pointerdown', (event) => {
   movePointer(event);
   const { x, y } = pointer;
   if (overGuest(x, y)) {
-    startPebbleThrow();
+    clickGuest();
   } else if (rider.hit(x, y)) {
     rider.click(time);
   } else if (isWaterAt(x, y)) {
