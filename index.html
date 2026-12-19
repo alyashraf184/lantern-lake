@@ -1120,6 +1120,7 @@ function createCelestialSky() {
     painter.drawImage(atmosphere.canvas, 0, 0);
     painter.globalAlpha = shine;
     painter.drawImage(starDust, 0, 0);
+    drawAurora();
 
     for (let i = 0; shine > 0 && i < stars.length; i += 3) {
       const star = stars[i];
@@ -3929,7 +3930,7 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, nightNaps: true, weather: 0 };
+const settings = { timeMode: 0, nightNaps: true, weather: 0, aurora: 0 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
@@ -5052,6 +5053,7 @@ function guestMoving() {
 function nextGuestPose() {
   if (guestRotation.asked) return (guestRotation.index + 1) % guestPoses.length;
   if (guestLateNight()) return guestPoses.indexOf('nap');
+  if (aurora.amount > 0.5 && guestPoses[guestRotation.index] !== 'stars') return guestPoses.indexOf('stars');
   const choices = posesByLight[phaseNow()];
   return guestPoses.indexOf(choices[(choices.indexOf(guestPoses[guestRotation.index]) + 1) % choices.length]);
 }
@@ -5289,6 +5291,291 @@ function drawGuest() {
   ctx.restore();
 }
 
+// Northern lights: about one night in six, for an hour and a half somewhere between half past eight and midnight.
+const aurora = { amount: 0 };
+
+function auroraTonight() {
+  if (settings.aurora === 2 || light.night < 0.95 || weather.rain + weather.snow + weather.fog > 0.3) return false;
+  const now = new Date();
+  const hour = now.getHours() + now.getMinutes() / 60;
+  if (settings.aurora === 1) return hour >= 20 || hour < 1 || settings.timeMode === 1;
+  // The same night always gets the same answer, however often the computer restarts.
+  const night = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000 - 43200000) / 86400000);
+  const luck = seededRandom(night * 7919 + 13);
+  const start = 20.5 + luck() * 2;
+  return luck() < 1 / 6 && hour >= start && hour < start + 1.5;
+}
+
+// Each curtain is made of thin strips: bright at the hem, fading upwards from green to violet.
+const auroraBands = [
+  { y: 116, height: 58, drift: 0.11, phase: 0, colors: ['#a6ffc0', '#5cf09a', '#34c98e', '#3f8fb8', '#7a5ad0', '#a04fc8'] },
+  { y: 98, height: 46, drift: -0.08, phase: 2.6, colors: ['#86ffb4', '#46e0a0', '#37b8a4', '#4f7fd0', '#8a54cc', '#b84fb4'] },
+].map((band) => ({
+  ...band,
+  strip: layer((painter) => {
+    for (let row = 0; row < 48; row++) {
+      const up = 1 - row / 47;
+      const [r, g, b] = ramp(band.colors, up).map(Math.round);
+      painter.fillStyle = `rgba(${r},${g},${b},${(up < 0.1 ? up / 0.1 : (1 - (up - 0.1) / 0.9) ** 1.6) * 0.8})`;
+      painter.fillRect(0, row, 4, 1);
+    }
+  }),
+}));
+
+function auroraShine(band, x) {
+  const fold = Math.sin(x * 0.021 + time * band.drift + band.phase) + Math.sin(x * 0.047 - time * band.drift * 1.7 + band.phase * 2);
+  const rays = 0.8 + 0.14 * Math.sin(x * 0.42 + Math.sin(x * 0.07 + time * 0.23) * 4 + time * 0.5) + 0.1 * Math.sin(x * 1.1 - time * 0.4);
+  return clamp(0.42 + fold * 0.34, 0, 1) * rays;
+}
+
+function drawAurora() {
+  if (aurora.amount <= 0) return;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const band of auroraBands) {
+    for (let x = VIEW.left; x < VIEW.right; x += 2) {
+      const shine = auroraShine(band, x) * aurora.amount;
+      if (shine < 0.04) continue;
+      const foot = band.y + Math.sin(x * 0.026 + time * band.drift * 1.4 + band.phase) * 11 + Math.sin(x * 0.061 + time * 0.13) * 4;
+      const height = band.height * (0.6 + shine * 0.6);
+      ctx.globalAlpha = shine * 0.8;
+      ctx.drawImage(band.strip, 0, 0, 2, 48, x, Math.round(foot - height), 2, Math.round(height));
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+function drawAuroraOnLake() {
+  if (aurora.amount <= 0) return;
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 150; i++) {
+    const x = VIEW.left + (i * 61.8) % VIEW.width;
+    const y = WATERLINE + 2 + (i * 37) % 52;
+    if (!isWaterAt(Math.floor(x), y)) continue;
+    const shine = auroraShine(auroraBands[i % 2], x) * (0.55 + 0.45 * Math.sin(time * 1.3 + i));
+    ctx.globalAlpha = shine * aurora.amount * 0.4 * (1 - (y - WATERLINE) / 80);
+    ctx.fillStyle = auroraBands[i % 2].colors[i % 3];
+    ctx.fillRect(Math.round(x + Math.sin(time * 0.8 + y) * 2), y, 4 + i % 6, 1);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+// ---- Animals that come and go.
+// Pixel pictures written as text: each letter is a colour.
+function drawPicture(rows, palette, x, y, mirrored = false) {
+  const width = rows[0].length;
+  rows.forEach((row, top) => {
+    for (let left = 0; left < width; left++) {
+      const color = palette[row[left]];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x) + (mirrored ? width - 1 - left : left), Math.round(y) + top, 1, 1);
+    }
+  });
+}
+
+// Keeps an animal's diary: when it last came, and when it may come again.
+function makeVisits(first, gapFrom, gapTo, allowed) {
+  return {
+    started: null, reacted: -Infinity, next: first,
+    begin() { this.started = time; this.reacted = -Infinity; },
+    end() { this.started = null; this.next = time + gapFrom + random() * (gapTo - gapFrom); },
+    age() {
+      if (this.started === null && time > this.next) {
+        if (allowed()) this.begin();
+        else this.next = time + 30;
+      }
+      return this.started === null ? -1 : time - this.started;
+    },
+  };
+}
+
+// An owl on the roof at night. Click it and it hoots.
+const owlVisits = makeVisits(100, 260, 700, () => light.night > 0.9 && weather.rain < 0.2);
+const owlSpot = { x: 358, y: 100 };
+const owlColors = { o: '#231d2c', b: '#7d6350', d: '#574238', c: '#c9b08c', e: '#ffd75e', p: '#15111c', k: '#e09a45' };
+const owlRows = [
+  '.o.....o.', 'obo...obo', 'obbbbbbbo', 'obeebeebo', 'obepkpebo', '.obbkbbo.', 'odccbccdo', 'odcbcbcdo', 'odccbccdo', '.odcccdo.', '..okoko..',
+];
+const owlAway = ['.o.....o.', 'obo...obo', 'obbbbbbbo', 'obbbbbbbo', 'obbdbdbbo', '.obbdbbo.'];
+const owlBlink = ['obbbbbbbo', 'obddkddbo'];
+const owlFlying = [
+  ['oo.......oo', 'obbo...obbo', '.obbobobbo.', '..obbbbbo..', '...obebo...', '....oko....'],
+  ['...........', '...obobo...', '..obbbbbo..', '.obbbebbbo.', 'obbo.k.obbo', 'oo.......oo'],
+];
+
+function owlPerched() {
+  const age = owlVisits.started === null ? -1 : time - owlVisits.started;
+  return age > 3 && age < 260;
+}
+
+function drawOwl() {
+  const age = owlVisits.age();
+  if (age < 0) return;
+  if (age > 263) {
+    owlVisits.end();
+    return;
+  }
+  // It leaves early when morning or rain comes.
+  if (age > 4 && age < 258 && (light.night < 0.6 || weather.rain > 0.3)) owlVisits.started = time - 260;
+  if (!owlPerched()) {
+    const way = age <= 3 ? 1 - guestEase(age / 3) : -guestEase((age - 260) / 3);
+    const x = owlSpot.x + way * 110;
+    const y = owlSpot.y - Math.sin(Math.abs(way) * Math.PI / 2) * 52;
+    drawPicture(owlFlying[Math.sin(time * 14) > 0 ? 0 : 1], owlColors, x - 1, y + 2);
+    return;
+  }
+  const hoot = time - owlVisits.reacted;
+  const { x, y } = owlSpot;
+  const bob = hoot < 2.2 && Math.sin(hoot * 8.6) > 0.2 ? 1 : 0;
+  drawPicture(owlRows, owlColors, x, y);
+  if (bob) {
+    ctx.fillStyle = owlColors.c;
+    ctx.fillRect(x + 3, y + 6, 3, 1);
+  }
+  const look = (age * 0.21) % 1;
+  if (hoot > 2.4 && look > 0.78) drawPicture(owlAway, owlColors, x, y);
+  else if (age % 4.3 < 0.16 || bob) drawPicture(owlBlink, owlColors, x, y + 2);
+  // Little rings of sound.
+  for (const start of [0.1, 0.85, 1.3]) {
+    const ring = (hoot - start) / 0.9;
+    if (ring < 0 || ring > 1) continue;
+    ctx.globalAlpha = (1 - ring) * 0.9;
+    ctx.fillStyle = '#f2dfb8';
+    const reach = 3 + Math.round(ring * 8);
+    ctx.fillRect(x - reach, y + 3 - Math.round(ring * 2), 1, 3 + Math.round(ring * 4));
+    ctx.fillRect(x - reach + 1, y + 2 - Math.round(ring * 2), 1, 1);
+    ctx.fillRect(x - reach + 1, y + 6 + Math.round(ring * 2), 1, 1);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function overOwl(x, y) {
+  return owlPerched() && x >= owlSpot.x - 2 && x <= owlSpot.x + 10 && y >= owlSpot.y - 2 && y <= owlSpot.y + 11;
+}
+
+// A duck and her ducklings cross the lake by day. Click them and they quack and hurry.
+const duckVisits = makeVisits(45, 180, 460, () => light.night < 0.4 && weather.snow < 0.3);
+const ducks = { way: 0, hurry: 0 };
+const duckColors = { o: '#2b2a30', g: '#2f8f5f', h: '#49b27c', w: '#f4efe2', b: '#8d6a4e', l: '#b79472', t: '#5b4636', k: '#f0a63a', p: '#14161c', y: '#f7d65a', s: '#d9ab3c' };
+const duckRows = ['..oo.......', '.ohgo......', 'kkgpo......', '.oggo....o.', '.owwoooooto', '.ollbbbbbto', '.olllbbbbo.', '..ooooooo..'];
+const ducklingRows = ['.ss..', 'kyps.', '.yyys', '.ssss'];
+
+function drawDucks(delta) {
+  const age = duckVisits.age();
+  if (age < 0) return;
+  const scared = time - duckVisits.reacted < 3.5;
+  ducks.hurry = mix(ducks.hurry, scared ? 1 : 0, 1 - Math.exp(-delta * 4));
+  ducks.way = age < 0.05 ? 0 : ducks.way + delta * (8.5 + ducks.hurry * 26);
+  const place = (behind) => {
+    const x = VIEW.right + 14 - ducks.way + behind;
+    return { x, y: 239 + (x - VIEW.left) * 0.014 + Math.sin(time * 1.9 + behind) * 0.6 };
+  };
+  const wake = lightColor('#6d80a6', '#f6dfe0', '#d9f0f3', '#eab39c');
+  for (let i = 3; i >= 0; i--) {
+    // The ducklings fall behind in a hurry, then catch up.
+    const behind = i === 0 ? 0 : 7 + i * 7 + ducks.hurry * i * 2.5;
+    const { x, y } = place(behind);
+    ctx.globalAlpha = 0.26;
+    ctx.fillStyle = wake;
+    const length = (i ? 2 : 8) + ducks.hurry * (i ? 3 : 8);
+    ctx.fillRect(Math.round(x + (i ? 4 : 10)), Math.round(y) + 1, Math.round(length), 1);
+    if (!i) ctx.fillRect(Math.round(x + 5), Math.round(y) + 3, Math.round(length * 0.7), 1);
+    ctx.globalAlpha = 1;
+    if (i) drawPicture(ducklingRows, duckColors, x, y - 3);
+    else drawPicture(duckRows, duckColors, x, y - 6);
+  }
+  const quack = time - duckVisits.reacted;
+  if (quack < 1.4) {
+    const { x, y } = place(0);
+    const open = Math.sin(quack * 14) > 0;
+    ctx.fillStyle = duckColors.k;
+    if (open) ctx.fillRect(Math.round(x), Math.round(y) - 3, 2, 1);
+    ctx.globalAlpha = 1 - quack / 1.4;
+    ctx.fillStyle = '#fff3cf';
+    for (const [dx, dy] of [[-4, -7], [-6, -4], [-4, -1]]) ctx.fillRect(Math.round(x + dx - quack * 3), Math.round(y + dy), 2, 1);
+    ctx.globalAlpha = 1;
+  }
+  if (ducks.way > VIEW.width + 70) duckVisits.end();
+}
+
+function overDucks(x, y) {
+  if (duckVisits.started === null) return false;
+  const lead = VIEW.right + 14 - ducks.way;
+  return x >= lead - 3 && x <= lead + 34 && y >= 230 && y <= 250;
+}
+
+// Deer drink on the far shore, mostly at dawn and at sunset. They are shy.
+const deerVisits = makeVisits(70, 240, 620, () => (light.dawn + light.sunset > 0.5 || random() < 0.18) && weather.rain < 0.3);
+const deerColors = { o: '#33241f', b: '#8d6242', l: '#ad8058', d: '#674631', w: '#f3e6d0', a: '#d8c3a0', p: '#120e10' };
+const deerStanding = [
+  'a.a.a.........', 'aa.aa.........', '.a.a..........', '.obbo.........', 'obpbbo........', 'dbbbo.........', '.oobbo......ww', '..obbboooooobw',
+  '..obbbbbbbbbbo', '...obbbblbbbbo', '...obllllllbbo', '...obo.oo.obbo', '...ob......bo.', '...ob......bo.', '...oo......oo.',
+];
+const doeStanding = [
+  '.o.o..........', '.bob..........', '.obbo.........', 'obpbbo........', 'dbbbo.........', '.oobbo......ww', '..obbboooooobw',
+  '..obbbbbbbbbbo', '...obbbblbbbbo', '...obllllllbbo', '...obo.oo.obbo', '...ob......bo.', '...ob......bo.', '...oo......oo.',
+];
+const deerDrinking = [
+  '............ww', '....oooooooobw', '..oobbbbbbbbbo', '.obbbbbblbbbbo', 'obbboblllllbbo', 'abbo.bo.oo.bbo', 'aobo.b......b.', 'bpbo.b......b.', 'dbo..oo....oo.',
+];
+
+function drawDeer() {
+  const age = deerVisits.age();
+  if (age < 0) return;
+  if (age > 112) {
+    deerVisits.end();
+    return;
+  }
+  // Frightened by a click, they look up and then bolt.
+  const frightened = deerVisits.reacted > 0;
+  const fright = frightened ? time - deerVisits.reacted : 0;
+  if (fright > 4.5) {
+    deerVisits.end();
+    return;
+  }
+  ctx.globalAlpha = 1;
+  for (const [index, spot] of [134, 154].entries()) {
+    const delay = index * 2.3;
+    const arrive = guestPhase(age, delay, delay + 7);
+    const leave = guestPhase(age, 98 + delay, 108 + delay);
+    const bolt = fright > 0.7 + index * 0.15 ? fright - 0.7 - index * 0.15 : 0;
+    const away = (1 - arrive) * 60 + leave * 66 + bolt * 38;
+    const x = spot - 7 - away;
+    const walking = (arrive > 0 && arrive < 1) || (leave > 0 && leave < 1);
+    const hop = bolt > 0 ? Math.abs(Math.sin(bolt * 9)) * 4 : 0;
+    const drinks = arrive === 1 && leave === 0 && !frightened && Math.sin(age * 0.27 + index * 2.4) > -0.25;
+    const rows = drinks ? deerDrinking : index ? doeStanding : deerStanding;
+    const foot = 184 - hop;
+    drawPicture(rows, deerColors, x, foot - rows.length, leave > 0 || bolt > 0 ? false : arrive < 1);
+    if (walking && Math.sin(time * 9 + index) > 0) {
+      ctx.fillStyle = deerColors.b;
+      ctx.fillRect(Math.round(x) + 5, foot - 2, 1, 2);
+      ctx.fillRect(Math.round(x) + 9, foot - 2, 1, 2);
+    }
+    if (drinks && Math.sin(time * 1.6 + index) > 0.4) {
+      ctx.fillStyle = lightColor('#7f90b4', '#ffe9e2', '#e8f7f8', '#f2bb9d');
+      ctx.fillRect(Math.round(x) - 2, 186, 5, 1);
+    }
+  }
+}
+
+function overDeer(x, y) {
+  const age = deerVisits.started === null ? -1 : time - deerVisits.started;
+  return age > 5 && age < 98 && deerVisits.reacted < 0 && x >= 124 && x <= 163 && y >= 168 && y <= 186;
+}
+
+// Clicks on the animals. Returns true if one of them was there.
+function clickAnimals(x, y) {
+  for (const [over, visits] of [[overOwl, owlVisits], [overDucks, duckVisits], [overDeer, deerVisits]]) {
+    if (!over(x, y)) continue;
+    if (time - visits.reacted > 2.4) visits.reacted = time;
+    return true;
+  }
+  return false;
+}
+
 function drawCabinNow() {
   ctx.globalAlpha = 1;
   ctx.drawImage(litCabin.canvas, 0, 0);
@@ -5305,6 +5592,7 @@ function paint(delta) {
   ctx.imageSmoothingEnabled = false;
   updateWeather(delta);
   updateLight();
+  aurora.amount = clamp(aurora.amount + (auroraTonight() ? delta : -delta) / 16, 0, 1);
   updateGuest(delta);
   heavens.draw(ctx, time, pointer);
   drawSun();
@@ -5319,14 +5607,18 @@ function paint(delta) {
   ctx.drawImage(litScenery.canvas, 0, 0);
   drawSnow(farSnow);
   drawWater(time);
+  drawAuroraOnLake();
   drawRainOnLake();
+  inThisLight(drawDeer);
   inThisLight(() => rider.draw(ctx, time, pointer));
   drawFarFog();
   wildlife.drawFish(ctx, time, delta, pointer);
   drawRipples();
   drawPebble();
+  inThisLight(() => drawDucks(delta));
   drawSmoke(time);
   drawCabinNow();
+  inThisLight(drawOwl);
   inThisLight(() => drawCat(false), 0.35);
   if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
   inThisLight(drawGuest);
@@ -5378,7 +5670,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overOwl(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -5403,6 +5695,8 @@ canvas.addEventListener('pointerdown', (event) => {
     clickGuest();
   } else if (overDoor(x, y)) {
     clickDoor();
+  } else if (clickAnimals(x, y)) {
+    pointer.lastDrag = time;
   } else if (rider.hit(x, y)) {
     rider.click(time);
     waveBack();
