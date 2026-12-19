@@ -4057,69 +4057,53 @@ function drawVisitor() {
 }
 
 
+// Cass Holloway, the old drifter across the lake: a tall cream hat with a coral feather, a long crimson coat, a yellow scarf,
+// a silver moustache and a harmonica. His palomino is called Biscuit. Every part has its own clear colour, so that he
+// can be made out from this far away.
 function createFarRider() {
-  const originX = 179;
-  const originY = 158;
-  const bounds = { left: 178, right: 211, top: 157, bottom: 183 };
+  const originX = 168;
+  const originY = 143;
+  const width = 44;
+  const bounds = { left: 172, right: 211, top: 139, bottom: 184 };
   const colors = {
-    o: '#29283a', d: '#36303b', s: '#42343f', g: '#5a4147', m: '#684a4b', k: '#78564e',
-    w: '#95929f', a: '#b2a9a8', n: '#50403c', b: '#70544e', B: '#8f6957',
-    p: '#706756', P: '#8b7b61', f: '#604745', F: '#82574c', H: '#a16e58',
-    h: '#85645a', T: '#af8c72', U: '#c8aa8a', r: '#5d756f', R: '#849a8d', E: '#eaad7e',
-    l: '#62534e', q: '#8c7564',
-    K: '#11141d', G: '#202531', A: '#323a4b', C: '#444e62', Q: '#0c0f17',
+    o: '#241c2b', W: '#ffe2a0', L: '#eab45c', M: '#c98b3e', D: '#96622f', k: '#fff1d2', K: '#d9c399', p: '#8a5a4c', n: '#4a3f4c', e: '#191824',
+    // hat, feather, hair, skin
+    E: '#f4e8cd', H: '#d2bd97', A: '#a58e6c', q: '#2c8c88', Q: '#f2745a', N: '#e6e8ef', h: '#a9adbd', T: '#cf9470', U: '#ecb993', S: '#9c654e',
+    // coat, scarf, leather, trousers
+    s: '#b23448', l: '#dc6470', d: '#7c2238', y: '#ffd257', Y: '#c8912f', c: '#6e4327', C: '#9c673c', B: '#47291b', t: '#3f4560', u: '#5c6484', r: '#2c7f80', R: '#79c0b4', w: '#fff6dc',
   };
-
-  // The coat, blanket, and horse are separate layers so the joints can move in whole pixels.
-  const body = [
-    [7, 10, 'ooodddoddso'], [6, 11, 'ogkmgmmgkgsgdo'], [5, 12, 'omkkmmgmmgggmsdo'],
-    [5, 13, 'okmmmsmgmmggggggo'], [5, 14, 'ogmgsgggsggggggso'], [5, 15, 'ogggsggssssgggsgo'],
-    [6, 16, 'osmgsssssddddgso'], [6, 17, 'odssdddoooddsoo'], [7, 18, 'odso.....odso'],
+  const horse = [
+    [33, 8, 'oo'], [32, 9, 'oLo'], [31, 10, 'oLLWoo'], [29, 11, 'oKLLWWLo'], [28, 12, 'oKkLLWeWLo'], [27, 13, 'oKkLLLLWWWLo'],
+    [26, 14, 'oKkLLWLDLWWWLo'], [25, 15, 'oKkLLWLMDoDLWWLo'], [24, 16, 'oKkLLWLMDo.oDLWWpo'], [23, 17, 'oKkLLWWLMo...oDLppo'],
+    [9, 17, 'oooooo'], [7, 18, 'ooLLWWLLooooooooKkLLWWLLMDo....oDpno'], [6, 19, 'oLLWWWWLLLLLLLLLLLLLWWLLLMDo....oooo'],
+    [5, 20, 'oLLWWWWWLLLLLLLLLLLLWWWLLMMDo'], [5, 21, 'oLLWWWWLLLLLLLLLLLLLLWWLLMMDo'], [5, 22, 'oLLLWWLLLLLLLLLLLLLLLLLLMMMDo'],
+    [5, 23, 'oLLLLLLLLMLLLLLLLLLLLLLLMMMDo'], [5, 24, 'oMLLLLLLMMMLLLLLLLLLLLMMMMDo'], [5, 25, 'oMLLLLLMMDMMMMMMMMMMMLMMMMDo'],
+    [6, 26, 'oMLLLMMDoDDDDDDDDDDMMMMMDo'], [6, 27, 'oMMLMMDo.ooooooooooDMMMDo'], [7, 28, 'oMMMDo............oMMDo'],
   ];
-  const hindquarters = [
-    [7, 17, 'dg'], [7, 18, 'dgg'], [7, 19, 'odg'], [8, 20, 'dg'], [8, 21, 'dg'],
-    [7, 22, 'ods'], [10, 18, 'dd'], [10, 19, 'ds'], [11, 20, 'ds'], [11, 21, 'ds'],
+  const saddle = [
+    [14, 18, 'occccccccco'], [13, 19, 'oCCccccccCCo'], [13, 20, 'orRrrrrrRrro'], [13, 21, 'orRrrrrrRrro'], [13, 22, 'orRrrrrrRrro'], [14, 23, 'oooooooooo'],
+    [17, 24, 'c'], [17, 25, 'c'], [17, 26, 'B'],
+    // a bedroll behind him, and a lasso on the horn
+    [8, 14, 'ooooo'], [7, 15, 'oRRcRRo'], [7, 16, 'oYRcYRo'], [7, 17, 'oYYBYYo'], [8, 18, 'ooooo'],
+    [24, 16, 'oo'], [24, 17, 'oCo'], [24, 18, 'yoy'], [23, 19, 'y.y.y'], [23, 20, 'y.y.y'], [24, 21, 'yyy'],
   ];
-  const forelegs = [
-    [18, 17, 'dgg'], [18, 18, 'dgg'], [18, 19, 'ogk'], [19, 20, 'dk'], [19, 21, 'dg'],
-    [18, 22, 'ods'], [21, 17, 'dd'], [21, 18, 'ds'], [21, 19, 'ds'], [21, 20, 'ds'],
-    [21, 21, 'ds'],
+  const torso = [
+    [14, 10, 'ooyyyyyo'], [13, 11, 'oslyyyYslo'], [12, 12, 'osslsyYslso'], [12, 13, 'osslssyslso'], [12, 14, 'odslssssdso'],
+    [12, 15, 'odsssssYdso'], [12, 16, 'oddssssssdo'], [12, 17, 'oBBBBBByyBo'],
   ];
-  const neck = [
-    [22, 9, 'od'], [21, 10, 'odgd'], [20, 11, 'odgmgo'], [19, 12, 'odgmmggo'],
-    [18, 13, 'odgmksgo'], [18, 14, 'odgmggdo'], [18, 15, 'dggggdo'], [18, 16, 'dgggso'], [19, 17, 'dddo'],
-  ];
-  const head = [
-    [22, 7, 'odd'], [22, 8, 'omgkkodo'], [22, 9, 'ogmkokwgo'], [22, 10, 'omkmgwgkko'],
-    [23, 11, 'odmgmwmgdo'], [24, 12, 'ogmggwgdo'], [26, 13, 'odsaao'], [27, 14, 'oddo'],
-  ];
-  const tack = [
-    [11, 10, 'onBBnno'], [11, 11, 'obBBBbn'], [10, 12, 'nrrrbrno'], [10, 13, 'oRrRrRrn'],
-    [10, 14, 'orrbrrn'], [11, 15, 'obBBn'], [15, 16, 'n'], [15, 17, 'n'],
-  ];
-  const coat = [
-    [12, 6, 'dHFrRo'], [11, 7, 'dHHFRro'], [11, 8, 'dHfHFrd'], [11, 9, 'dHfFHfd'],
-    [11, 10, 'dHFfFfd'], [11, 11, 'dHFFffd'], [11, 12, 'dFFHfd'], [11, 13, 'dfffdd'],
-    [13, 12, 'dPPpdo'], [14, 13, 'dPPpod'], [15, 14, 'dPpd'], [15, 15, 'dppd'],
-    [15, 16, 'dbbd'], [15, 17, 'dddo'],
+  // The tails of his coat hang down over the saddle and lift when the horse trots.
+  const tails = [
+    [11, 18, 'ossslssdo'], [10, 19, 'osslssssdo'], [9, 20, 'osslsssddo'], [9, 21, 'osslsssdo'], [8, 22, 'osslsssddo'], [8, 23, 'osslssddo'],
+    [8, 24, 'osslssdo'], [8, 25, 'oddddddo'], [9, 26, 'oooooo'],
   ];
   const face = [
-    [13, 3, 'lqhhl'], [13, 4, 'lhTUhd'], [13, 5, 'lTUTUhd'],
-    [14, 6, 'dTTThd'], [15, 7, 'hhdr'],
+    [14, 5, 'ohhSSSSSSo'], [13, 6, 'oNhhTTTeTTo'], [12, 7, 'oNNhTTTTTTUo'], [11, 8, 'oNhohTTNNNNNNo'], [10, 9, 'oNho.oTTTTTNNo'], [10, 10, 'oho...oooooo'],
   ];
   const hat = [
-    [13, 0, 'GAG.G'], [12, 1, 'GAAAGGK'], [12, 2, 'KGAAGKK'],
-    [9, 3, 'KGGKGKQKKGGK'], [10, 4, 'GCAAAGGGGAG'], [11, 5, 'KKK...KKK'],
+    [16, -5, 'ooooo'], [15, -4, 'oEEEEHo'], [14, -3, 'oEEEEEHHo'], [14, -2, 'oEEEEEHHo'], [14, -1, 'oEEEEHHAo'], [14, 0, 'oEEEEHHAo'], [14, 1, 'oqqqqqqqo'],
+    [8, 2, 'ooooooEEEEEHHooooo'], [7, 3, 'oEEEEEEEEEEEEHHHHHHo'], [8, 4, 'oAAAAAAAAAAAAAAAAo'], [9, 5, 'oooooooooooooooo'],
+    [13, 0, 'Q'], [12, -1, 'QQ'], [11, -2, 'oQQ'], [10, -3, 'oQQo'], [10, -4, 'oQQo'], [10, -5, 'oQo'], [10, -6, 'oo'],
   ];
-  const tippedHat = [
-    [13, 1, 'GAG.G'], [12, 2, 'GAAAGGK'], [12, 3, 'KGAAGKK'], [9, 4, 'KGGKGKQKK'],
-    [10, 5, 'GCAAAGGGGKG'], [12, 6, 'KK....KGAGK'], [19, 7, 'KKG'],
-  ];
-  const armDown = [[17, 8, 'Hd'], [17, 9, 'HFd'], [17, 10, 'dFHd'], [18, 11, 'dTU']];
-  const armSmoke = [[18, 7, 'TU'], [17, 8, 'HdT'], [17, 9, 'FHHd'], [18, 10, 'dd']];
-  const armTip = [[19, 4, 'TU'], [19, 5, 'Td'], [18, 6, 'dFh'], [17, 7, 'dHFd'],
-    [17, 8, 'HF'], [17, 9, 'd']];
-  const armPat = [[17, 8, 'Hd'], [18, 9, 'HFd'], [19, 10, 'dFHHT'], [21, 11, 'dfhT']];
 
   let hoveredAt = -Infinity;
   let greetedAt = -Infinity;
@@ -4133,12 +4117,11 @@ function createFarRider() {
 
   function poseAt(time) {
     const greeting = time - greetedAt;
-    if (greeting < 0.57) return 'tip';
-    if (greeting < 1.5) return 'pat';
+    if (greeting < 1.1) return 'tip';
+    if (greeting < 2.3) return 'pat';
     if (!Number.isFinite(hoveredAt)) return 'idle';
     const hover = (time - hoveredAt) % 5.6;
-    if (hover < 0.78) return 'inhale';
-    if (hover < 2.18) return 'exhale';
+    if (hover < 4.4) return 'play';
     return 'idle';
   }
 
@@ -4151,90 +4134,126 @@ function createFarRider() {
     const hovered = Number.isFinite(pointer.activeAt) && hit(pointer.x, pointer.y);
     if (hovered && !Number.isFinite(hoveredAt)) hoveredAt = time;
     if (!hovered) hoveredAt = -Infinity;
+    if (travel.gone) return;
     const pose = poseAt(time);
     const patTime = time - greetedAt;
-    const nod = pose === 'pat' && patTime > 0.73 && patTime < 1.21 ? 2 : 0;
-    const tailFlick = (time + 1.8) % 5.7 > 5.13;
+    const trot = travel.trot > 0;
+    const step = time * 11;
+    const bob = trot && Math.sin(step * 2) > 0.2 ? -1 : 0;
+    const nod = pose === 'pat' && patTime > 1.4 && patTime < 2 ? 1 : 0;
 
-    function fill(x, y, width, height, color) {
-      ctx.fillStyle = color;
-      ctx.fillRect(originX + Math.round(x), originY + Math.round(y), width, height);
-    }
-
-    function sprite(rows, offsetX = 0, offsetY = 0) {
-      for (const [x, y, row] of rows) {
-        for (let i = 0; i < row.length; i++) {
-          const color = colors[row[i]];
-          if (color) fill(x + i + offsetX, y + offsetY, 1, 1, color);
-        }
-      }
-    }
-
-    if (travel.gone) return;
-    const stride = travel.trot ? Math.sin(time * 13) : 0;
-    const bob = travel.trot && Math.abs(stride) > 0.6 ? -1 : 0;
     ctx.save();
-    ctx.translate(Math.round(travel.x), bob);
+    ctx.translate(originX + Math.round(travel.x), originY);
     if (travel.facing < 0) {
-      ctx.translate(originX * 2 + 31, 0);
+      ctx.translate(width + 4, 0);
       ctx.scale(-1, 1);
     }
-    ctx.globalAlpha = 0.55;
-    fill(3, 23, 23, 1, colors.o);
-    fill(6, 24, 17, 1, colors.d);
+    const { stroke } = guestBrush(ctx);
+    const fill = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), w, h);
+    };
+    const sprite = (rows, dx = 0, dy = 0) => {
+      for (const [x, y, row] of rows) {
+        for (let i = 0; i < row.length; i++) if (colors[row[i]]) fill(x + i + dx, y + dy, 1, 1, colors[row[i]]);
+      }
+    };
+    const limb = (points, size, color) => {
+      stroke(points, size + 2, colors.o);
+      stroke(points, size, color);
+    };
+
+    ctx.globalAlpha = 0.5;
+    fill(5, 40, 30, 1, colors.o);
     ctx.globalAlpha = 1;
 
-    sprite(hindquarters, Math.round(stride * 1.6));
-    sprite(forelegs, Math.round(-stride * 1.6));
-    sprite(tailFlick
-      ? [[4, 12, 'dgs'], [3, 13, 'dgd'], [2, 14, 'dgd'], [1, 15, 'dsd'], [1, 16, 'od']]
-      : [[4, 12, 'dgs'], [3, 13, 'dgd'], [3, 14, 'dgd'], [3, 15, 'dgd'], [3, 16, 'odg'], [2, 17, 'dsd'], [2, 18, 'od']]);
-    sprite(body);
-    sprite(tack);
-    sprite(neck);
-    sprite(head, 0, nod);
-    const earFlick = (time + 0.5) % 4.2 > 3.85;
-    fill(23, 6 + nod, 1, 2, colors.m);
-    fill(earFlick ? 27 : 26, 6 + (earFlick ? 1 : 0) + nod, 1, 2, colors.g);
-    fill(25, 9 + nod, 1, 1, colors.o);
-    fill(30, 12 + nod, 1, 1, colors.o);
-    fill(19, 11, 4, 1, colors.n);
-    fill(23, 12 + (nod ? 1 : 0), 4, 1, colors.n);
+    // Two legs at a time, crosswise, when it trots. Standing still it rests one hind hoof.
+    const leg = (hipX, hipY, front, far, phase) => {
+      const swing = trot ? Math.sin(step + phase) * 4 : 0;
+      const lift = trot ? Math.max(0, Math.cos(step + phase)) * 3 : 0;
+      const rest = !trot && !front && far ? 1 : 0;
+      const knee = front ? [hipX + swing * 0.6 + lift * 0.6, hipY + 5 - lift * 0.4] : [hipX - 2 + swing * 0.7, hipY + 5 - lift * 0.4];
+      const foot = [hipX + (front ? 0 : -1) + swing + rest, hipY + 10 - lift];
+      const coat = far ? colors.D : colors.L;
+      const points = [[hipX, hipY], knee, foot].map((point) => point.map(Math.round));
+      stroke([points[0], points[1]], 4, colors.o);
+      stroke([points[1], points[2]], 3, colors.o);
+      stroke([points[0], points[1]], 2, coat);
+      stroke([points[1], points[2]], 1, coat);
+      fill(points[2][0] - 1, points[2][1], 4, 2, colors.o);
+      fill(points[2][0], points[2][1], 2, 1, colors.n);
+    };
+    ctx.translate(0, bob);
+    leg(13, 28, false, true, Math.PI);
+    leg(24, 28, true, true, 0);
 
-    sprite(coat);
+    // An Arabian carries its tail high.
+    const flick = (time + 1.8) % 5.7 > 5.1 ? 2 : 0;
+    const flow = trot ? 3 : 0;
+    const wave = Math.sin(time * (trot ? 9 : 1.7));
+    const tail = [[7, 19], [4, 18], [2 - flow, 21], [2 - flow - flick, 27], [1 - flow - flick + wave, 32 - flow]];
+    stroke(tail, 4, colors.o);
+    stroke(tail, 2, colors.k);
+    stroke(tail.slice(0, 4).map(([x, y]) => [x - 1, y]), 1, colors.M);
+
+    leg(10, 28, false, false, 0);
+    leg(27, 28, true, false, Math.PI);
+    // Its head is its own piece, so that it can nod.
+    const isHead = ([x, y]) => x > 22 && y < 18;
+    sprite(horse.filter((row) => !isHead(row)));
+    sprite(horse.filter(isHead), nod, nod);
+    if ((time + 0.5) % 4.2 > 3.85) fill(32, 8, 1, 1, colors.o);
+    // Bridle and reins.
+    for (const [x, y] of [[33, 10], [33, 11], [32, 12], [36, 14], [37, 15], [37, 16], [38, 14]]) fill(x + nod, y + nod, 1, 1, colors.c);
+    stroke([[37 + nod, 17 + nod], [32, 20], [26, 17]], 1, colors.B);
+    sprite(saddle);
+
+    const armAt = {
+      tip: [[19, 12], [23, 10], [23, 4]], pat: [[19, 12], [23, 15], [28, 15 + Math.round(Math.sin(time * 13) * 0.6)]],
+      play: [[19, 12], [23, 14], [25, 9 + Math.round(Math.sin(time * 6) * 0.5)]],
+    }[pose] || [[19, 12], [20, 16], [25, 16]];
+    sprite(tails, trot && Math.sin(step) > 0 ? -1 : 0, trot ? -1 : 0);
+    // Leg, boot and stirrup.
+    limb([[17, 19], [22, 21]], 3, colors.t);
+    stroke([[17, 18], [21, 20]], 1, colors.u);
+    limb([[22, 22], [21, 28]], 2, colors.c);
+    fill(21, 23, 1, 4, colors.C);
+    fill(20, 28, 6, 3, colors.o);
+    fill(21, 28, 4, 1, colors.c);
+    fill(19, 28, 1, 1, colors.y);
+
+    const sit = bob && Math.sin(step * 2) > 0.7 ? 1 : 0;
+    sprite(torso, 0, -sit);
     const tilt = pose === 'tip' ? 1 : 0;
-    sprite(face, 0, tilt);
-    fill(17, 5 + tilt, 1, 1, colors.d);
-    sprite(pose === 'tip' ? tippedHat : hat);
-    sprite(pose === 'tip' ? armTip : pose === 'pat' ? armPat : pose === 'inhale' ? armSmoke : armDown);
+    const rise = -sit;
+    sprite(face, 0, rise);
+    sprite(hat, tilt, rise + tilt);
+    const arm = armAt.map(([x, y]) => [x, y - sit]);
+    limb(arm.slice(0, 2), 2, colors.s);
+    limb(arm.slice(1), 2, colors.s);
+    stroke([arm[0], arm[1]], 1, colors.l);
+    const [handX, handY] = arm[2];
+    fill(handX - 1, handY - 1, 4, 4, colors.o);
+    fill(handX, handY, 2, 2, colors.T);
 
-    const mouthX = 19;
-    const mouthY = 6 + tilt;
-    const emberX = mouthX + 2;
-
-    for (let i = 0; i < 5; i++) {
-      const age = (time * 0.55 + i * 0.2) % 1;
-      const drift = age * 5 + Math.sin(age * 4 + i) * 1.1;
-      ctx.globalAlpha = (1 - age) ** 1.3 * (pose === 'inhale' ? 0.16 : 0.25);
-      fill(emberX + 1 + drift, mouthY - 1 - age * 6, age > 0.35 ? 2 : 1, 1, colors.w);
-    }
-
-    if (pose === 'exhale') {
-      const elapsed = (time - hoveredAt) % 5.6 - 0.78;
-      for (let i = 0; i < 6; i++) {
-        const age = elapsed - i * 0.09;
-        if (age < 0 || age > 1.08) continue;
-        ctx.globalAlpha = (1 - age / 1.08) * (0.53 - i * 0.035);
-        const x = mouthX + 1 + age * 8 + Math.sin(i + age * 3);
-        const y = mouthY - age * 4 + Math.cos(i * 0.8) * Math.min(age * 3, 1.4);
-        fill(x, y, 2, 1, colors.a);
+    // His harmonica, and the tune that floats away from it when the mouse rests on him.
+    if (pose === 'play') {
+      fill(23, 7 + rise, 5, 4, colors.o);
+      fill(24, 8 + rise, 3, 1, colors.N);
+      fill(24, 9 + rise, 3, 1, colors.h);
+      for (let i = 0; i < 3; i++) {
+        const age = (time * 0.36 + i / 3) % 1;
+        const x = 29 + age * 17 + Math.sin(age * 7 + i) * 1.5;
+        const y = 5 - age * 13;
+        ctx.globalAlpha = Math.min(1, age * 6, (1 - age) * 2.5);
+        fill(x, y, 2, 2, colors.w);
+        fill(x + 1, y - 3, 1, 4, colors.w);
+        if (i % 2) fill(x + 2, y - 3, 1, 2, colors.w);
       }
     }
     ctx.globalAlpha = 1;
-    fill(mouthX, mouthY, 2, 1, colors.a);
-    ctx.globalAlpha = pose === 'inhale' ? 0.92 : 0.65 + Math.sin(time * 4.3) * 0.1;
-    fill(emberX, mouthY, 1, 1, colors.E);
     ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   return { draw, click, hit, bounds, poseAt, travel };
@@ -6962,21 +6981,21 @@ function drawOpenDoor() {
 }
 
 const cowboyColors = {
-  o: '#1d1b27', K: '#171a24', G: '#262b39', A: '#39435a', b: '#8f5a3c', s: '#b98256', T: '#d9a074', U: '#e8b68c', n: '#b87a52',
-  e: '#1a1620', m: '#5d3a28', q: '#a87c5c', r: '#3f5f5e', R: '#65918a', F: '#6f4632', H: '#8d5d40', f: '#54342a',
-  w: '#c9b592', J: '#3a4a6c', j: '#4d6188', B: '#4a2f23', c: '#6d4731', y: '#e2b55a',
+  o: '#241c2b', E: '#f4e8cd', H: '#d2bd97', A: '#a58e6c', q: '#2c8c88', Q: '#f2745a', N: '#e6e8ef', h: '#a9adbd',
+  s: '#a66c53', T: '#cf9470', U: '#ecb993', n: '#b87a5c', e: '#1a1620', R: '#b23448', L: '#dc6470', D: '#7c2238', y: '#ffd257', Y: '#c8912f',
+  w: '#e9dcc4', W: '#c4b294', J: '#333852', j: '#4f5676', B: '#47291b', c: '#6e4327',
 };
 const cowboyHat = [
-  '......oooooooo......', '.....oGAAKGAAGo.....', '.....oGAAGGAAGo.....', '.....oGGGGGGGGo.....', '.....obbbybbbbo.....',
-  '.oooGGGGGGGGGGGGooo.', 'oGAAAAAAAAAAAAAAAAGo', '.oooKKKKKKKKKKKKooo.',
+  '..QQ................', '.oQQooooooooo.......', '..oQoEEEEEEHHo......', '...QoEEEEEEHHHo.....', '...QoEEEEEHHHAo.....', '....oqqqqqqqqqo.....',
+  '.ooooEEEEEEEHHooooo.', 'oEEEEEEEEEEEEHHHHHHo', '.ooAAAAAAAAAAAAAAoo.',
 ];
 const cowboyFace = [
-  '...omssssssssssmo...', '...omTTTTTTTTTTmo...', '...oTTeTTTTTeTTTo...', '...oTTeTTnTTeTTTo...', '...oqTmmmmmmmTTqo...',
-  '...oqmmqnnqmmTqqo...', '....oqqqqqqqqqqo....', '.....ooqqqqqqoo.....',
+  '...ohssssssssssho...', '...ohTTTTTTTTTTho...', '...ohTeTTTTTeTTho...', '...ohTeTTnTTeTTho...', '...ohTNNNNNNNTTho...',
+  '...oNNNnssnNNNTho...', '....oNTTTTTTNNoo....', '.....ooTTTTToo......',
 ];
 const cowboyBody = [
-  '...oorRRRRRRRRroo...', '..oFFFrRRrRRrFFFo...', '..oFHFFrRRRrFFFHFo..', '.oFHFFfwwwwfFFFHFo..', '.oFHFofwwwwfFoFHFo..',
-  '.oFHFofwwwwfFoFHFo..', '.oFFFofwwwwfFoFFFo..', '.oTTooFbbybFooTTo...', '..oo.oFFooFFo.oo....',
+  '...ooyyyyyyyyyoo....', '..oRRRyyYyyYyRRRo...', '..oRLRRwyYywRRLRo...', '.oRLRRDwyYwwDRRLRo..', '.oRLRoDwwWwwDoRLRo..',
+  '.oRLRoDwwWwwDoRLRo..', '.oRRRoDwwWwwDoRRRo..', '.oTTooDByyBBDooTTo..', '..oo.oDDooDDo.oo....',
 ];
 const cowboyLegs = {
   stand: ['....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJJJooJJJo......', '...oBccoBcco........', '..oBBBBoBBBBo.......', '..ooooooooooo.......'],
@@ -7004,7 +7023,7 @@ function drawCowboy() {
     rect(left + 6, top + 10 + laugh, 1, 1, cowboyColors.T);
     rect(left + 12, top + 10 + laugh, 1, 1, cowboyColors.T);
   }
-  drawPicture(cowboyHat, cowboyColors, left - (tip ? 2 : 0), top + (tip ? 2 : 0) + laugh, mirrored);
+  drawPicture(cowboyHat, cowboyColors, left - (tip ? 2 : 0), top - 1 + (tip ? 2 : 0) + laugh, mirrored);
   if (sit === 1) {
     // A tin mug, with a sip now and then.
     const sip = guestPulse((time * 0.1 + 0.35) % 1 * 10, 0, 2.2, 0.5);
