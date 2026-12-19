@@ -2263,30 +2263,54 @@ const guestMoves = {
   },
 };
 
-// Every change of pose: [move, seconds, start, end, thing]. Start greater than end plays it backwards.
-const guestTransitions = {
-  mug: [['walk', 0.9, 0, 1], ['sitDown', 2.3, 0, 1], ['fetch', 1.5, 0, 1, 'mug']],
-  stars: [['fetch', 1.3, 1, 0, 'mug'], ['standUp', 2, 0, 1], ['turn', 0.8, 0, 1], ['backWalk', 0.8, 0, 1], ['backSit', 2, 0, 1]],
-  fishing: [['backRise', 1.7, 0, 1], ['backWalk', 0.8, 1, 0], ['turn', 0.8, 1, 0], ['sitDown', 2.3, 0, 1], ['fetch', 2.2, 0, 1, 'fishing']],
-  guitar: [['fetch', 1.8, 1, 0, 'fishing'], ['fetch', 1.9, 0, 1, 'guitar']],
-  stand: [['fetch', 1.6, 1, 0, 'guitar'], ['standUp', 2, 0, 1], ['walk', 0.9, 1, 0]],
+// Where each pose leaves him, and how he gets into it and out of it once he is there:
+// [move, seconds, start, end, thing]. Start greater than end plays it backwards.
+const guestPoseMoves = {
+  stand: { place: 'spot', enter: [], leave: [] },
+  mug: { place: 'seat', enter: [['fetch', 1.5, 0, 1, 'mug']], leave: [['fetch', 1.3, 1, 0, 'mug']] },
+  stars: { place: 'planks', enter: [], leave: [] },
+  fishing: { place: 'seat', enter: [['fetch', 2.2, 0, 1, 'fishing']], leave: [['fetch', 1.8, 1, 0, 'fishing']] },
+  guitar: { place: 'seat', enter: [['fetch', 1.9, 0, 1, 'guitar']], leave: [['fetch', 1.6, 1, 0, 'guitar']] },
 };
 
-function guestTransitionSeconds(to) {
-  return guestTransitions[to].reduce((total, [, seconds]) => total + seconds, 0);
+// The places he can be, and the moves that connect them.
+const guestPaths = [
+  ['spot', 'edge', ['walk', 0.9, 0, 1]], ['edge', 'spot', ['walk', 0.9, 1, 0]],
+  ['edge', 'seat', ['sitDown', 2.3, 0, 1]], ['seat', 'edge', ['standUp', 2, 0, 1]],
+  ['edge', 'lakeside', ['turn', 0.8, 0, 1]], ['lakeside', 'edge', ['turn', 0.8, 1, 0]],
+  ['lakeside', 'lookout', ['backWalk', 0.8, 0, 1]], ['lookout', 'lakeside', ['backWalk', 0.8, 1, 0]],
+  ['lookout', 'planks', ['backSit', 2, 0, 1]], ['planks', 'lookout', ['backRise', 1.7, 0, 1]],
+];
+
+// Everything he does to get from one pose to another: put things away, go there, take things out.
+function planGuestMoves(from, to) {
+  const goal = guestPoseMoves[to].place;
+  function route(place, visited) {
+    if (place === goal) return [];
+    for (const [start, end, move] of guestPaths) {
+      if (start !== place || visited.includes(end)) continue;
+      const rest = route(end, [...visited, end]);
+      if (rest) return [move, ...rest];
+    }
+    return null;
+  }
+  const { place, leave } = guestPoseMoves[from];
+  return [...leave, ...route(place, [place]), ...guestPoseMoves[to].enter];
 }
 
-function drawGuestTransition(ctx, time, to, age) {
+function guestMoveSeconds(moves) {
+  return moves.reduce((total, [, seconds]) => total + seconds, 0);
+}
+
+// The move under way at a given age, and how far along it is.
+function guestMoveAt(moves, age) {
   let left = age;
-  for (const [move, seconds, start, end, thing] of guestTransitions[to]) {
-    if (left < seconds) {
-      guestMoves[move](ctx, time, mix(start, end, clamp(left / seconds, 0, 1)), thing);
-      return;
-    }
+  for (const [name, seconds, start, end, thing] of moves) {
+    if (left < seconds) return { name, thing, p: mix(start, end, clamp(left / seconds, 0, 1)) };
     left -= seconds;
   }
-  const [move, , , end, thing] = guestTransitions[to][guestTransitions[to].length - 1];
-  guestMoves[move](ctx, time, end, thing);
+  const [name, , , end, thing] = moves[moves.length - 1];
+  return { name, thing, p: end };
 }
 
 // Catching a fish, in seconds from the click: the float dips (0.1), he strikes and reels (0.7), the fish
@@ -2555,7 +2579,6 @@ function guestSkyHead() {
   if (way < 1.3) return guestSkyHeads.farRight;
   return way < 1.38 ? guestSkyHeads.right : guestSkyHeads.middle;
 }
-
 
 function createFarRider() {
   const originX = 179;
@@ -2992,7 +3015,10 @@ const guest = { throwing: false, started: 0, look: 0, nextBounce: 1, action: nul
 const guestPoses = ['stand', 'mug', 'stars', 'fishing', 'guitar'];
 const guestPoseSeconds = 150;
 const guestActionSeconds = { sip: 2.2, catch: guestCatchSeconds, strum: 4 };
-const guestRotation = { index: Math.floor(Math.random() * guestPoses.length), since: 0, moveStarted: null };
+const guestRotation = {
+  index: Math.floor(Math.random() * guestPoses.length),
+  since: 0, moveStarted: null, moves: [], next: 0,
+};
 const pebblePath = [
   { time: 0.51, x: 308, y: 191, rise: 0 },
   { time: 0.85, x: 286, y: 217, rise: 4 },
@@ -3143,7 +3169,17 @@ function guestMoving() {
 }
 
 function nextGuestPose() {
-  return guestPoses[(guestRotation.index + 1) % guestPoses.length];
+  return (guestRotation.index + 1) % guestPoses.length;
+}
+
+function startGuestMove() {
+  const next = nextGuestPose();
+  const from = guestPoses[guestRotation.index];
+  Object.assign(guestRotation, { next, moves: planGuestMoves(from, guestPoses[next]), moveStarted: time });
+}
+
+function guestCurrentMove() {
+  return guestMoving() ? guestMoveAt(guestRotation.moves, time - guestRotation.moveStarted) : null;
 }
 
 // Clicking him: a pebble skip when standing, a sip, a fish reeled in and caught, a song that makes fish jump, or a shooting star.
@@ -3196,17 +3232,16 @@ function updateGuest(delta) {
     if (age >= guestActionSeconds[guest.action]) guest.action = null;
   }
 
-  if (!guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar()
-    && time - guestRotation.since > guestPoseSeconds) {
-    guestRotation.moveStarted = time;
+  const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar();
+  if (free && time - guestRotation.since > guestPoseSeconds) {
+    startGuestMove();
   }
-  if (guestMoving() && time - guestRotation.moveStarted >= guestTransitionSeconds(nextGuestPose())) {
-    guestRotation.index = (guestRotation.index + 1) % guestPoses.length;
-    guestRotation.since = time;
-    guestRotation.moveStarted = null;
+  if (guestMoving() && time - guestRotation.moveStarted >= guestMoveSeconds(guestRotation.moves)) {
+    Object.assign(guestRotation, { index: guestRotation.next, since: time, moveStarted: null });
     guest.look = 0;
+    const arrived = guestPoses[guestRotation.index];
     // The float has just landed on the water.
-    if (guestPoses[guestRotation.index] === 'fishing') addRipple(283 + guestOffset.x, 234 + guestOffset.y, 0.5);
+    if (arrived === 'fishing') addRipple(283 + guestOffset.x, 234 + guestOffset.y, 0.5);
   }
 
   if (!guest.throwing) return;
@@ -3327,8 +3362,10 @@ function drawGuest() {
   }
   ctx.save();
   ctx.translate(guestOffset.x, guestOffset.y);
-  if (guestMoving()) drawGuestTransition(ctx, time, nextGuestPose(), time - guestRotation.moveStarted);
-  else drawDockGuest(ctx, time, guest.look, gesture, progress, guestPoses[guestRotation.index]);
+  const move = guestCurrentMove();
+  const pose = guestPoses[guestRotation.index];
+  if (move) guestMoves[move.name](ctx, time, move.p, move.thing);
+  else drawDockGuest(ctx, time, guest.look, gesture, progress, pose);
   ctx.restore();
 }
 
