@@ -2038,6 +2038,7 @@ function drawFrontGuest(ctx, time, figure) {
 
   const headY = y - 14 + Math.round(figure.nod || 0);
   const face = x + headX;
+  Object.assign(guestCrown, { x: face + 7, y: headY });
   sprite(dockGuestSprites.head, face, headY);
   if (turn) {
     ctx.save();
@@ -2100,6 +2101,7 @@ function drawBackGuest(ctx, time, figure) {
   arm(figure.left, '#8c8183', '#be895f');
   const breath = settled === 1 && Math.sin(time * 1.4) > 0.8 ? 1 : 0;
   if (!headFirst) sprite(head, headLeft, y - 11 + drop + breath);
+  Object.assign(guestCrown, { x: headLeft + 7, y: y - 11 + drop });
   ctx.globalAlpha = 0.4 * settled;
   rect(x - 2, y + 8, 1, 5, '#f2c38a');
   ctx.globalAlpha = 1;
@@ -3522,6 +3524,73 @@ function drawRestingCat(habit) {
   if (fussed) drawHearts(ctx, x, y - 13, petted, 3, 2.4);
 }
 
+// Little things that happen by themselves: a firefly visits his beanie.
+const guestCrown = { x: 317, y: 190 };
+const visitor = { state: 'away', x: 0, y: 0, until: 25, started: 0 };
+
+function updateVisitor(delta) {
+  const landing = [guestCrown.x, guestCrown.y - 1];
+  const busy = guestMoving() || guest.action || guest.throwing;
+  const shooed = Number.isFinite(pointer.activeAt)
+    && Math.hypot(pointer.x - guestOffset.x - visitor.x, pointer.y - guestOffset.y - visitor.y) < 14;
+  if (visitor.state === 'away') {
+    if (time < visitor.until || busy) return;
+    const side = random() < 0.5 ? -1 : 1;
+    Object.assign(visitor, {
+      state: 'coming', started: time, x: landing[0] + side * (45 + random() * 25), y: landing[1] - 8 - random() * 22,
+    });
+  }
+  if (visitor.state === 'coming') {
+    const dx = landing[0] - visitor.x;
+    const dy = landing[1] - visitor.y;
+    const distance = Math.hypot(dx, dy);
+    if (busy || shooed) Object.assign(visitor, { state: 'leaving', started: time });
+    else if (distance < 1.2) Object.assign(visitor, { state: 'resting', until: time + 9 + random() * 7 });
+    else {
+      // It wanders on the way and steadies itself as it lands.
+      const speed = Math.min(16, 5 + distance * 0.9);
+      const wobble = Math.min(1, distance / 12);
+      visitor.x += (dx / distance * speed + Math.cos(time * 3.1) * 9 * wobble) * delta;
+      visitor.y += (dy / distance * speed + Math.sin(time * 4.3) * 11 * wobble) * delta;
+    }
+  } else if (visitor.state === 'resting') {
+    [visitor.x, visitor.y] = landing;
+    if (time > visitor.until || busy || shooed) Object.assign(visitor, { state: 'leaving', started: time });
+  } else if (visitor.state === 'leaving') {
+    visitor.x += (-14 + Math.sin(time * 4) * 10) * delta;
+    visitor.y += (-13 + Math.cos(time * 5) * 7) * delta;
+    if (time - visitor.started > 3) Object.assign(visitor, { state: 'away', until: time + 70 + random() * 90 });
+  }
+}
+
+function drawVisitor() {
+  if (visitor.state === 'away') return;
+  const { rect } = guestBrush(ctx);
+  const age = time - visitor.started;
+  const resting = visitor.state === 'resting';
+  const fade = resting ? 1 : visitor.state === 'coming' ? clamp(age / 0.8, 0, 1) : clamp((3 - age) / 1.2, 0, 1);
+  const flicker = 0.65 + Math.sin(time * (resting ? 2.1 : 5)) * 0.35;
+  const x = Math.round(visitor.x);
+  const y = Math.round(visitor.y);
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  ctx.globalAlpha = fade * flicker * 0.12;
+  drawEllipsePixels(ctx, x, y, 6, 5, '#ffd88a');
+  ctx.globalAlpha = fade * flicker * 0.4;
+  rect(x - 1, y, 3, 1, '#ffd88a');
+  rect(x, y - 1, 1, 3, '#ffd88a');
+  if (resting) {
+    // Its light on the wool.
+    ctx.globalAlpha = flicker * 0.35;
+    rect(x - 2, y + 2, 5, 1, '#ffe9b0');
+  }
+  ctx.globalAlpha = fade * (0.6 + flicker * 0.4);
+  rect(x, y, 1, 1, '#fff3c4');
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+
 function createFarRider() {
   const originX = 179;
   const originY = 158;
@@ -4210,6 +4279,7 @@ function updateGuest(delta) {
     if (arrived === 'marshmallow') guestMarshmallow.startedAt = time;
   }
   updateCat();
+  updateVisitor(delta);
 
   if (!guest.throwing) return;
   const age = time - guest.started;
@@ -4331,6 +4401,8 @@ function drawGuest() {
   ctx.translate(guestOffset.x, guestOffset.y);
   const move = guestCurrentMove();
   const pose = guestPoses[guestRotation.index];
+  // The original drawings do not say where his head is; the others correct this as they draw.
+  Object.assign(guestCrown, pose === 'stand' ? { x: 321, y: 177 } : pose === 'stars' ? { x: 320, y: 186 } : { x: 317, y: 190 });
   if (move) guestMoves[move.name](ctx, time, move.p, move.thing);
   else drawDockGuest(ctx, time, guest.look, gesture, progress, pose);
   ctx.restore();
@@ -4354,6 +4426,7 @@ function paint(delta) {
   drawCat(false);
   drawGuest();
   drawCat(true);
+  drawVisitor();
   drawFishDance();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
