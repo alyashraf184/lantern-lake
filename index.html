@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-  <canvas id="scene" width="480" height="270" role="img" aria-label="Pixel-art lake beneath an orbiting space station and black hole, with a person on the cabin dock and a mounted rider on the far shore"></canvas>
+  <canvas id="scene" width="352" height="198" role="img" aria-label="Pixel-art lake beneath an orbiting space station and black hole, with a person on the cabin dock and a mounted rider on the far shore"></canvas>
   <script>
 function drawMountains(ctx) {
   function polygon(color, points) {
@@ -466,15 +466,15 @@ function createCelestialSky() {
   const random = seededRandom(771981);
   const tau = Math.PI * 2;
   const targets = {
-    moon: { x: 286, y: 54 },
-    ringedPlanet: { x: 383, y: 37 },
-    aquaPlanet: { x: 211, y: 26 },
-    galaxy: { x: 165, y: 65 },
-    blackHole: { x: 58, y: 63 },
-    comet: { x: 343, y: 91 },
-    constellation: { x: 108, y: 56 },
-    southernConstellation: { x: 422, y: 94 },
-    brightStar: { x: 243, y: 89 },
+    moon: { x: 263, y: 83 },
+    ringedPlanet: { x: 326, y: 78 },
+    aquaPlanet: { x: 370, y: 69 },
+    galaxy: { x: 217, y: 104 },
+    blackHole: { x: 166, y: 81 },
+    comet: { x: 412, y: 84 },
+    constellation: { x: 124, y: 72 },
+    southernConstellation: { x: 429, y: 98 },
+    brightStar: { x: 232, y: 74 },
   };
 
   function pixel(painter, x, y, color, alpha = 1) {
@@ -512,21 +512,31 @@ function createCelestialSky() {
     return mix(mix(hash(ix, iy), hash(ix + 1, iy), tx), mix(hash(ix, iy + 1), hash(ix + 1, iy + 1), tx), ty);
   }
 
-  function bandCenter(x) {
+  // The sky was painted for the whole scene. These squeeze it into the part the camera shows.
+  const squeezeX = VIEW.width / WIDTH;
+  const squeezeY = (WATERLINE - VIEW.top) / WATERLINE;
+
+  function bandShape(x) {
     return 150 - x * 0.353 + Math.sin((x - 36) / 51) * 7 + Math.sin(x / 106) * 13;
+  }
+
+  function bandCenter(x) {
+    return VIEW.top + bandShape((x - VIEW.left) / squeezeX) * squeezeY;
   }
 
   const atmosphere = layer((painter) => {
     paintGradient(painter, 0, WATERLINE, [
       [0, [15, 19, 45]], [35, [21, 24, 64]], [77, [37, 31, 79]],
       [111, [59, 37, 89]], [146, [86, 44, 97]], [184, [120, 64, 105]],
-    ], 1.4);
+    ].map(([y, color]) => [VIEW.top + y * squeezeY, color]), 1.4);
     const frame = painter.getImageData(0, 0, WIDTH, WATERLINE);
     const dust = seededRandom(217913);
-    for (let x = 0; x < WIDTH; x++) {
-      const strip = bandCenter(x);
+    for (let column = VIEW.left; column < VIEW.right; column++) {
+      const x = (column - VIEW.left) / squeezeX;
+      const strip = bandShape(x);
       const taper = 0.41 + 0.59 * clamp((x - 20) / 150, 0, 1);
-      for (let y = 0; y < WATERLINE; y++) {
+      for (let row = VIEW.top; row < WATERLINE; row++) {
+        const y = (row - VIEW.top) / squeezeY;
         const first = noise(x / 47, y / 20);
         const second = noise(31 + x / 14, 7 + y / 8);
         const third = noise(90 + x / 5.4, 42 + y / 5.2);
@@ -540,7 +550,7 @@ function createCelestialSky() {
         const glow = bell((x - 339) / 155) * bell((y - 128) / 45) * 0.3;
         const grain = dust();
         const fleck = grain > 0.963 && Math.abs(along) < 46 ? (grain - 0.963) * 270 * detail : 0;
-        const index = (y * WIDTH + x) * 4;
+        const index = (row * WIDTH + column) * 4;
         frame.data[index] += taper * gap * (lane * 25 + rose * 100 + cyan * 0 + filaments * 34 + fleck) + glow * 52;
         frame.data[index + 1] += taper * gap * (lane * 22 + rose * 25 + cyan * 77 + filaments * 21 + fleck) + glow * 16;
         frame.data[index + 2] += taper * gap * (lane * 59 + rose * 68 + cyan * 117 + filaments * 43 + fleck) + glow * 49;
@@ -550,27 +560,27 @@ function createCelestialSky() {
   });
 
   const constellations = [
-    { id: 'constellation', tone: '#a8d0ff', nodes: [[82, 48], [97, 39], [108, 56], [113, 72], [133, 63], [122, 46]], links: [[0, 1], [1, 2], [2, 0], [2, 3], [2, 5], [5, 4], [4, 3]] },
-    { id: 'southernConstellation', tone: '#ffd0ee', nodes: [[394, 103], [406, 89], [422, 94], [433, 78], [444, 92], [456, 96], [434, 109]], links: [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [2, 6]] },
+    { id: 'constellation', tone: '#a8d0ff', nodes: [[109, 68], [117, 60], [124, 72], [127, 84], [140, 78], [134, 64]], links: [[0, 1], [1, 2], [2, 0], [2, 3], [2, 5], [5, 4], [4, 3]] },
+    { id: 'southernConstellation', tone: '#ffd0ee', nodes: [[411, 104], [419, 95], [429, 98], [437, 88], [444, 97], [452, 100], [436, 109]], links: [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [2, 6]] },
   ];
 
   const signatureStars = [
-    [49, 27, '#a4baff'], [71, 87, '#a2e1f3'], [134, 22, '#ffd8ee'],
-    [153, 99, '#c0acef'], [192, 50, '#acd6ff'], [233, 46, '#a4e4fa'],
-    [243, 89, '#f6c5ff'], [264, 25, '#f0bddc'], [313, 14, '#a8e9ff'],
-    [327, 68, '#aecfff'], [356, 24, '#fbd3ed'], [367, 114, '#abdcf3'],
-    [419, 57, '#a5e8f9'], [445, 22, '#f9d3e5'], [465, 61, '#bcaff7'],
+    [153, 60, '#a4baff'], [112, 93, '#a2e1f3'], [192, 63, '#ffd8ee'],
+    [156, 104, '#c0acef'], [203, 85, '#acd6ff'], [222, 59, '#a4e4fa'],
+    [232, 74, '#f6c5ff'], [291, 61, '#f0bddc'], [292, 95, '#a8e9ff'],
+    [262, 114, '#aecfff'], [348, 61, '#fbd3ed'], [352, 94, '#abdcf3'],
+    [392, 62, '#a5e8f9'], [427, 64, '#f9d3e5'], [183, 112, '#bcaff7'],
   ].map(([x, y, tone], index) => ({ x, y, tone, phase: index * 1.71, id: `bright-star-${index}`, size: index % 3 === 1 ? 3 : 2 }));
 
   const palettes = ['#a7bbff', '#d5b0fa', '#a9ddec', '#e9c6eb', '#e5e2ff'];
-  const stars = Array.from({ length: 360 }, (_, i) => {
-    const x = Math.round(random() * (WIDTH - 1));
-    const y = i < 156
-      ? Math.round(bandCenter(x) + (random() + random() - 1) * 71)
-      : Math.round(random() ** 1.22 * (WATERLINE - 7));
+  const stars = Array.from({ length: 250 }, (_, i) => {
+    const x = VIEW.left + Math.round(random() * (VIEW.width - 1));
+    const y = i < 108
+      ? Math.round(bandCenter(x) + (random() + random() - 1) * 71 * squeezeY)
+      : VIEW.top + Math.round(random() ** 1.22 * (WATERLINE - VIEW.top - 7));
     return { x, y, tone: palettes[i % palettes.length], alpha: 0.12 + random() ** 1.46 * 0.49, phase: random() * tau, id: `star-${i}` };
   }).filter((star) => {
-    return star.y > 1 && star.y < WATERLINE
+    return star.y > VIEW.top && star.y < WATERLINE
       && !closeTo(star.x, star.y, targets.moon, 25)
       && !closeTo(star.x, star.y, targets.ringedPlanet, 17)
       && !closeTo(star.x, star.y, targets.aquaPlanet, 10)
@@ -579,13 +589,15 @@ function createCelestialSky() {
   });
 
   const starDust = layer((painter) => {
-    for (const star of stars) pixel(painter, star.x, star.y, star.tone, star.alpha * (star.x < 58 ? 0.66 : 0.9));
+    for (const star of stars) pixel(painter, star.x, star.y, star.tone, star.alpha * (star.x < VIEW.left + 42 ? 0.66 : 0.9));
     painter.globalAlpha = 1;
   });
 
-  const driftingDust = Array.from({ length: 34 }, (_, i) => ({
-    x: 68 + random() * (WIDTH - 68),
-    offset: (random() + random() - 1) * 39,
+  const dustLeft = VIEW.left + 50;
+  const dustWidth = VIEW.right - dustLeft;
+  const driftingDust = Array.from({ length: 28 }, (_, i) => ({
+    x: random() * dustWidth,
+    offset: (random() + random() - 1) * 39 * squeezeY,
     phase: random() * tau,
     speed: 0.54 + random() * 0.68,
     tone: palettes[i % palettes.length],
@@ -828,7 +840,7 @@ function createCelestialSky() {
     }
   }
 
-  const stationDuration = 34;
+  const stationDuration = 29;
   const stationPause = 7.5;
   const stationTilt = -Math.PI / 4;
   const stationCos = Math.cos(stationTilt);
@@ -886,8 +898,8 @@ function createCelestialSky() {
     if (elapsed >= stationDuration) return null;
     const progress = elapsed / stationDuration;
     return {
-      x: mix(WIDTH + 18, -18, progress),
-      y: mix(22, 30, progress) - Math.sin(progress * Math.PI) * 4,
+      x: mix(VIEW.right + 18, VIEW.left - 18, progress),
+      y: VIEW.top + mix(14, 19, progress) - Math.sin(progress * Math.PI) * 3,
     };
   }
 
@@ -1090,12 +1102,12 @@ function createCelestialSky() {
     for (let i = 0; i < stars.length; i += 3) {
       const star = stars[i];
       const pulse = Math.sin(time * (0.65 + i % 5 * 0.17) + star.phase) ** 4;
-      pixel(painter, star.x, star.y, star.tone, (0.04 + pulse * 0.32) * (star.x < 58 ? 0.6 : 1));
+      pixel(painter, star.x, star.y, star.tone, (0.04 + pulse * 0.32) * (star.x < VIEW.left + 42 ? 0.6 : 1));
     }
     for (const dust of driftingDust) {
-      const x = 68 + (dust.x - 68 + time * dust.speed) % (WIDTH - 68);
+      const x = dustLeft + (dust.x + time * dust.speed) % dustWidth;
       const y = bandCenter(x) + dust.offset + Math.sin(time * 0.38 + dust.phase) * 2.8;
-      const fadeAtEdges = clamp(Math.min(x - 68, WIDTH - x) / 38, 0, 1);
+      const fadeAtEdges = clamp(Math.min(x - dustLeft, VIEW.right - x) / 30, 0, 1);
       const gleam = (0.17 + Math.sin(time * 1.17 + dust.phase) ** 4 * 0.46) * fadeAtEdges;
       pixel(painter, x, y, dust.tone, gleam);
       pixel(painter, x - 1, y + 1, dust.tone, gleam * 0.24);
@@ -1162,9 +1174,9 @@ function createWildlife(isWaterAt) {
   const random = seededRandom(274619);
   const flyRadius = 40;
   const flyTop = WATERLINE - 34;
-  const fireflies = Array.from({ length: 22 }, (_, index) => ({
-    x: 30 + random() * (WIDTH - 60),
-    y: WATERLINE - 16 + random() * 72,
+  const fireflies = Array.from({ length: 18 }, (_, index) => ({
+    x: VIEW.left + 22 + random() * (VIEW.width - 44),
+    y: WATERLINE - 16 + random() * 60,
     vx: 0,
     vy: 0,
     heading: random() * Math.PI * 2,
@@ -1177,10 +1189,10 @@ function createWildlife(isWaterAt) {
   }));
 
   const schools = [
-    { x: 86, y: WATERLINE + 32, phase: 1.21, range: 33, rate: 0.32, count: 3 },
-    { x: 174, y: WATERLINE + 61, phase: 3.15, range: 43, rate: 0.23, count: 3 },
+    { x: 148, y: WATERLINE + 28, phase: 1.21, range: 26, rate: 0.32, count: 3 },
+    { x: 212, y: WATERLINE + 50, phase: 3.15, range: 34, rate: 0.23, count: 3 },
     { x: 244, y: WATERLINE + 18, phase: 4.19, range: 19, rate: 0.36, count: 2 },
-    { x: 396, y: HEIGHT - 20, phase: 1.76, range: 23, rate: 0.34, count: 2 },
+    { x: 396, y: VIEW.bottom - 11, phase: 1.76, range: 23, rate: 0.34, count: 2 },
   ];
 
   function swimLane(swimmer, time) {
@@ -1221,8 +1233,8 @@ function createWildlife(isWaterAt) {
       fly.vy = mix(fly.vy, Math.sin(fly.heading) * fly.speed * 0.78, steering);
 
       // Nudge wandering flies back into frame before their paths reach the edges.
-      fly.vx += (Math.max(0, 14 - fly.x) - Math.max(0, fly.x - WIDTH + 14)) * delta * 4;
-      fly.vy += (Math.max(0, flyTop + 11 - fly.y) - Math.max(0, fly.y - HEIGHT + 16)) * delta * 4;
+      fly.vx += (Math.max(0, VIEW.left + 14 - fly.x) - Math.max(0, fly.x - VIEW.right + 14)) * delta * 4;
+      fly.vy += (Math.max(0, flyTop + 11 - fly.y) - Math.max(0, fly.y - VIEW.bottom + 16)) * delta * 4;
 
       const dx = fly.x - pointer.x;
       const dy = fly.y - pointer.y;
@@ -1238,8 +1250,8 @@ function createWildlife(isWaterAt) {
       const limit = Math.max(1, Math.hypot(fly.vx, fly.vy) / 56);
       fly.vx /= limit;
       fly.vy /= limit;
-      fly.x = clamp(fly.x + fly.vx * delta, 2, WIDTH - 3);
-      fly.y = clamp(fly.y + fly.vy * delta, flyTop, HEIGHT - 4);
+      fly.x = clamp(fly.x + fly.vx * delta, VIEW.left + 2, VIEW.right - 3);
+      fly.y = clamp(fly.y + fly.vy * delta, flyTop, VIEW.bottom - 4);
 
       const x = Math.round(fly.x);
       const y = Math.round(fly.y);
@@ -1291,8 +1303,8 @@ function createWildlife(isWaterAt) {
     swimmer.vx = mix(swimmer.vx, darting ? 0 : clamp((target.x - swimmer.x) * 1.1, -10, 10), steering);
     swimmer.vy = mix(swimmer.vy, darting ? 0 : clamp((target.y - swimmer.y) * 1.1, -5, 5), steering);
 
-    const nextX = clamp(swimmer.x + swimmer.vx * delta, 6, WIDTH - 7);
-    const nextY = clamp(swimmer.y + swimmer.vy * delta, WATERLINE + 6, HEIGHT - 9);
+    const nextX = clamp(swimmer.x + swimmer.vx * delta, VIEW.left + 6, VIEW.right - 7);
+    const nextY = clamp(swimmer.y + swimmer.vy * delta, WATERLINE + 6, VIEW.bottom - 6);
     if (isWaterAt(nextX, swimmer.y)) swimmer.x = nextX;
     else swimmer.vx *= -0.45;
     if (isWaterAt(swimmer.x, nextY)) swimmer.y = nextY;
@@ -2643,14 +2655,14 @@ function guestWatchingStar() {
   return (time - greatMeteor.started) / greatMeteorSeconds < guestWatchLength;
 }
 
-// The star passes over him at about 0.6 of its way.
+// The star passes over him a little past halfway.
 function guestSkyHead() {
   const way = (time - greatMeteor.started) / greatMeteorSeconds;
   if (way < 0.05 || way >= guestWatchLength) return seatedGuestSprites.backHead;
-  if (way < 0.32) return guestSkyHeads.farLeft;
-  if (way < 0.52) return seatedGuestSprites.backHead;
-  if (way < 0.7) return guestSkyHeads.middle;
-  if (way < 0.84) return guestSkyHeads.right;
+  if (way < 0.28) return guestSkyHeads.farLeft;
+  if (way < 0.46) return seatedGuestSprites.backHead;
+  if (way < 0.63) return guestSkyHeads.middle;
+  if (way < 0.78) return guestSkyHeads.right;
   if (way < 1.3) return guestSkyHeads.farRight;
   return way < 1.38 ? guestSkyHeads.right : guestSkyHeads.middle;
 }
@@ -2800,8 +2812,8 @@ const guestConstellations = [
 ];
 
 function drawConstellation(ctx, shape, t) {
-  const originX = 92;
-  const originY = 15;
+  const originX = 187;
+  const originY = 57;
   const { points, lines, loose } = guestConstellations[shape];
   const fade = clamp((guestActLengths.gaze - t) / 1.2, 0, 1);
   const drawn = clamp((t - 1.3) / 2.4, 0, 1) * lines.length;
@@ -3779,8 +3791,10 @@ function createFarRider() {
 }
 
 
+// The whole scene is WIDTH x HEIGHT, and VIEW is the part of it the camera shows.
 const WIDTH = 480;
 const HEIGHT = 270;
+const VIEW = { left: 104, top: 54, width: 352, height: 198, right: 456, bottom: 252 };
 const WATERLINE = 184;
 const MOUNTAIN_SHIFT = WATERLINE - 166;
 const CABIN_SCALE = 1.23;
@@ -3958,13 +3972,16 @@ function drawWater(time) {
   ctx.globalAlpha = 1;
 }
 
+// The reeds grow in the near corner of the view.
+const reedCorner = { x: VIEW.left - 6, y: VIEW.bottom - HEIGHT };
 const foreground = layer((painter) => {
+  painter.translate(reedCorner.x, reedCorner.y);
   const random = seededRandom(5391);
   const bank = [259, 258, 259, 260, 260, 262, 260, 263, 264, 265, 266, 266, 268, 268, 269, 269];
   for (let x = 0; x < bank.length; x++) {
     const y = bank[x];
     painter.fillStyle = '#0b1527';
-    painter.fillRect(x * 5, y + 1, 5, HEIGHT - y);
+    painter.fillRect(x * 5, y + 1, 5, HEIGHT - y - reedCorner.y);
     painter.fillStyle = x % 3 ? '#15273b' : '#1b3043';
     painter.fillRect(x * 5, y, 5, 1);
   }
@@ -3997,6 +4014,8 @@ const reeds = [
 
 function drawReeds(time) {
   ctx.drawImage(foreground, 0, 0);
+  ctx.save();
+  ctx.translate(reedCorner.x, reedCorner.y);
   for (const reed of reeds) {
     const lean = reed.lean + Math.sin(time * 0.84 + reed.x * 0.06) * 2.3;
     ctx.fillStyle = '#111f31';
@@ -4011,6 +4030,7 @@ function drawReeds(time) {
       ctx.fillRect(reed.x + Math.round(lean), reed.y - reed.height - 2, 1, 3);
     }
   }
+  ctx.restore();
 }
 
 const smoke = Array.from({ length: 13 }, (_, index) => ({ offset: index * 0.88, phase: random() * 6.28 }));
@@ -4063,7 +4083,7 @@ function addMeteor(x, y) {
 
 function drawMeteors() {
   if (time > nextMeteor) {
-    addMeteor(42 + random() * 184, 12 + random() * 34);
+    addMeteor(VIEW.left + 8 + random() * 140, VIEW.top + 4 + random() * 24);
     nextMeteor = time + 20 + random() * 23;
   }
   while (meteors.length && time - meteors[0].started > 1.18) meteors.shift();
@@ -4089,14 +4109,15 @@ const greatMeteor = { started: -Infinity, y: 0, drop: 0 };
 function startGreatMeteor() {
   if (time - greatMeteor.started < greatMeteorSeconds + 0.9) return;
   greatMeteor.started = time;
-  greatMeteor.y = 10 + random() * 14;
-  greatMeteor.drop = 40 + random() * 16;
+  greatMeteor.y = VIEW.top + 7 + random() * 9;
+  greatMeteor.drop = 30 + random() * 11;
 }
 
 function drawGreatMeteor() {
   const age = time - greatMeteor.started;
   if (age < 0 || age > greatMeteorSeconds + 0.9) return;
-  const span = WIDTH + 40;
+  const span = VIEW.width + 40;
+  const skyX = (distance) => Math.floor(VIEW.left + distance - 20);
   const travelled = age / greatMeteorSeconds * span;
   const skyY = (distance) => greatMeteor.y + greatMeteor.drop * (distance / span) ** 1.3;
 
@@ -4111,7 +4132,7 @@ function drawGreatMeteor() {
     const distance = travelled - step;
     if (distance < 0) break;
     const fade = 1 - step / length;
-    const x = Math.floor(distance - 20);
+    const x = skyX(distance);
     const y = Math.floor(skyY(distance));
     const size = step < 26 ? 3 : step < 84 ? 2 : 1;
     ctx.fillStyle = step < 26 ? '#fffdf2' : step < 64 ? '#ffe9b0' : step < 120 ? '#ffb9c8' : '#b79cff';
@@ -4129,11 +4150,11 @@ function drawGreatMeteor() {
     const side = i * 7 % 5 - 2;
     ctx.globalAlpha = (1 - sparkAge / 0.9) * (Math.sin(sparkAge * 26 + i) > -0.3 ? 0.95 : 0.35);
     ctx.fillStyle = i % 3 ? '#ffe9b0' : '#ffffff';
-    ctx.fillRect(Math.floor(distance - 20 + sparkAge * 9), Math.floor(skyY(distance) + side + sparkAge * (7 + i % 4 * 4)), 1, 1);
+    ctx.fillRect(skyX(distance + sparkAge * 9), Math.floor(skyY(distance) + side + sparkAge * (7 + i % 4 * 4)), 1, 1);
   }
 
   // The head: a glowing star with four long points.
-  const headX = Math.floor(travelled - 20);
+  const headX = skyX(travelled);
   const headY = Math.floor(skyY(travelled));
   for (const [radius, alpha] of [[13, 0.1], [9, 0.16], [6, 0.28], [4, 0.5]]) {
     ctx.globalAlpha = alpha;
@@ -4431,6 +4452,7 @@ function drawGuest() {
 }
 
 function paint(delta) {
+  ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
   ctx.imageSmoothingEnabled = false;
   updateGuest(delta);
   heavens.draw(ctx, time, pointer);
@@ -4457,10 +4479,10 @@ function paint(delta) {
 function fit() {
   const viewWidth = window.innerWidth;
   const viewHeight = window.innerHeight;
-  const width = Math.max(viewWidth, viewHeight * WIDTH / HEIGHT);
+  const width = Math.max(viewWidth, viewHeight * VIEW.width / VIEW.height);
   // Keep the planets and the fish in frame when cropping a panoramic desktop.
-  const visibleRows = 234;
-  const height = Math.min(Math.max(viewHeight, viewWidth * HEIGHT / WIDTH), viewHeight * HEIGHT / visibleRows);
+  const visibleRows = 172;
+  const height = Math.min(Math.max(viewHeight, viewWidth * VIEW.height / VIEW.width), viewHeight * VIEW.height / visibleRows);
   const horizontalAnchor = mix(0.5, 0.81, clamp((1 - viewWidth / width) * 2.8, 0, 1));
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
@@ -4470,8 +4492,8 @@ function fit() {
 
 function movePointer(event) {
   const bounds = canvas.getBoundingClientRect();
-  pointer.x = clamp((event.clientX - bounds.left) * WIDTH / bounds.width, 0, WIDTH - 1);
-  pointer.y = clamp((event.clientY - bounds.top) * HEIGHT / bounds.height, 0, HEIGHT - 1);
+  pointer.x = VIEW.left + clamp((event.clientX - bounds.left) * VIEW.width / bounds.width, 0, VIEW.width - 1);
+  pointer.y = VIEW.top + clamp((event.clientY - bounds.top) * VIEW.height / bounds.height, 0, VIEW.height - 1);
   pointer.activeAt = time;
 }
 

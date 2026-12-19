@@ -42,4 +42,4 @@ To try it without Lively, open `index.html` in a browser.
 | `thumbnail.png` | The preview picture in Lively's library |
 | `docs/poses.png` | The picture at the top of this page |
 
-Everything is drawn by code on a 480 x 270 canvas. It uses no libraries and makes no network requests.
+Everything is drawn by code. The scene is 480 x 270 pixels, and the camera shows a 352 x 198 part of it. It uses no libraries and makes no network requests.
