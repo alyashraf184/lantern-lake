@@ -2016,7 +2016,7 @@ function drawDockGuest(ctx, time, look = 0, gesture = null, progress = 0, pose =
     ctx.globalAlpha = 0.55;
     for (let i = 0; i <= 60; i++) {
       const f = i / 60;
-      rect(Math.round(mix(tx, floatX, f)), Math.round(mix(ty, floatY - 2, f) + Math.sin(f * Math.PI) * 3), 1, 1, '#d7dde6');
+      rect(Math.round(mix(tx, floatX, f) + Math.sin(f * Math.PI) * linePull()), Math.round(mix(ty, floatY - 2, f) + Math.sin(f * Math.PI) * 3), 1, 1, '#d7dde6');
     }
     ctx.globalAlpha = 0.5;
     rect(floatX - 3, 235, 7, 1, '#a3bbc7');
@@ -2669,9 +2669,13 @@ function drawGuestCatch(ctx, time, look, t, colors) {
     [5.95, [[1, 3], [-6, 3], [-13, -3]]],
     [6.5, [[1, 3], [-1, 8], [5, 10]]],
   ]);
+  if (theft.on && t > theft.at + 0.5) {
+    near = guestKeys(t, [[5.5, [[1, 3], [-5, 5], [-10, -4]]], [5.9, [[1, 3], [-3, 8], [3, 8]]], [6.5, [[1, 3], [-1, 8], [5, 10]]]]);
+  }
   const cranking = t > 0.85 && t < 3.5;
   if (cranking) near = [near[0], near[1], [near[2][0] + Math.cos(t * 15) * 1.6, near[2][1] + Math.sin(t * 15) * 1.6]];
-  const showing = t > 4.7 && t < 5.6;
+  const robbed = theft.on && t > theft.at + 0.28;
+  const showing = t > 4.7 && t < 5.6 && !robbed;
   if (showing && Math.sin(t * 13) > 0.3) near = near.map(([x, y], i) => [x, y - (i === 2 ? 1 : 0)]);
   const palm = [310 + near[2][0], 204 + near[2][1]].map(Math.round);
 
@@ -2753,6 +2757,8 @@ function drawGuestCatch(ctx, time, look, t, colors) {
       const x = t < 4.25 ? end[0] - 3 : palm[0] - 3;
       const y = t < 4.25 ? end[1] : palm[1] - 6;
       fishArt(guestCatchFish.hanging, x, y, { bottom: lift < 0.6 ? water : Infinity });
+    } else if (robbed) {
+      // Nothing left to throw back.
     } else if (t >= 4.4 && t < 5.92) {
       fishArt(guestCatchFish.held, palm[0] - 6, palm[1] - 6);
     } else if (t >= 5.92 && t < 6.6) {
@@ -2780,10 +2786,11 @@ function drawGuestCatch(ctx, time, look, t, colors) {
 
   drawFrontGuest(ctx, time, {
     x: 310, y: 204, near, far: guestArms.fishing.far, leftFoot: 225, rightFoot: 225, prop,
-    look: t < 0.1 || showing || t > 7.1 ? (showing ? 0 : look) : -1,
+    look: robbed ? 1 : t < 0.1 || showing || t > 7.1 ? (showing ? 0 : look) : -1,
+    eyes: robbed && t < 7 ? 'wide' : null, mouth: robbed && t < 6.4 ? 'small' : null,
     nod: tug > 0.5 || (showing && Math.sin(t * 13) > 0.3) ? 1 : 0,
   });
-  for (const [moment, x, , drops] of guestCatchSplashes) if (drops) drawDroplets(x, water, t - moment);
+  for (const [moment, x, , drops] of guestCatchSplashes) if (drops && !(robbed && moment === 6.5)) drawDroplets(x, water, t - moment);
 }
 
 // Watching the shooting star from behind: his head turns with it, from far left to far right.
@@ -3591,10 +3598,14 @@ function settleCat(pose) {
   const [spot, habit] = catPlace(pose);
   const [x, y] = catSpots[spot];
   Object.assign(dockCat, { x, y, spot, habit, nextHabit: null, route: [] });
+  catPlay.kind = null;
+  stolenFish.colors = null;
 }
 
 // Plans the way to its next spot. The lantern is in the way of the corner, so it leaps over that.
 function sendCat(pose, startAt) {
+  catPlay.kind = null;
+  stolenFish.colors = null;
   const [spot, habit] = catPlace(pose);
   const viaLeap = dockCat.spot === 'corner' || spot === 'corner';
   const stops = dockCat.spot === spot ? [] : viaLeap ? ['behind', spot] : [spot];
@@ -3635,6 +3646,203 @@ function overCat(x, y) {
 
 function petCat() {
   if (time - dockCat.pettedAt > 2.4) dockCat.pettedAt = time;
+}
+
+// ---- What the cat gets up to. Wiggle the mouse near it and it pounces. Left alone, it hunts a firefly now and then, bats at
+// the fishing line, or steals the fish.
+const catPlay = { kind: null, started: 0, wait: 0, side: 1, prey: [0, 0], reach: 0, height: 0, next: 50 };
+const catRoom = { step: [364, 386], beside: [334, 349], porch: [336, 358], corner: [294, 303], behind: [312, 324] };
+const catPlaySeconds = { mouse: 3.1, hunt: 3.1, line: 2.6 };
+const wiggle = { x: 0, way: 0, turns: [] };
+const stolenFish = { colors: null, until: 0 };
+const pawPrints = [];
+
+function catIsFree() {
+  return !guestHoldsCat() && !dockCat.route.length && !dockCat.nextHabit && !catPlay.kind && !stolenFish.colors
+    && time - dockCat.pettedAt > 2.4 && weather.rain < 0.3 && weather.storm < 0.1;
+}
+
+// Where the mouse is from the cat's head, or null when it is far away or has been still for a while.
+function mouseFromCat(range) {
+  if (!Number.isFinite(pointer.activeAt) || time - pointer.activeAt > 8) return null;
+  const offset = [pointer.x - guestOffset.x - dockCat.x, pointer.y - guestOffset.y - dockCat.y + 9];
+  return Math.hypot(...offset) < range ? offset : null;
+}
+
+function startCatPlay(kind, wait, preyX, preyY) {
+  const [left, right] = catRoom[dockCat.spot];
+  const side = preyX < dockCat.x ? -1 : 1;
+  const target = clamp(preyX - side * 4, left, right);
+  Object.assign(catPlay, {
+    kind, wait, side, started: time, prey: [preyX, preyY],
+    reach: target - dockCat.x, height: clamp(dockCat.y - 12 - preyY, 7, 24),
+  });
+}
+
+// Four quick changes of direction count as a wiggle.
+function noticeWiggle() {
+  const moved = pointer.x - wiggle.x;
+  if (Math.abs(moved) < 2.5) return;
+  const way = Math.sign(moved);
+  if (way !== wiggle.way) wiggle.turns = [...wiggle.turns.filter((at) => time - at < 1.4), time];
+  Object.assign(wiggle, { x: pointer.x, way });
+  if (wiggle.turns.length < 5 || !catIsFree() || !mouseFromCat(48)) return;
+  wiggle.turns = [];
+  startCatPlay('mouse', 0, pointer.x - guestOffset.x, pointer.y - guestOffset.y);
+}
+
+// The firefly (a butterfly by day) that it hunts. It always gets away.
+function catPreyAt(t) {
+  const { wait, side } = catPlay;
+  const jump = wait + 1.15;
+  const hover = Math.min(t, jump);
+  const x = dockCat.x + side * (15 + Math.sin(hover * 2.3) * 4);
+  const y = dockCat.y - 17 + Math.sin(hover * 3.7) * 3;
+  const away = Math.max(0, t - jump);
+  return { x: x + side * away * 13 + Math.sin(away * 6) * 2, y: y - away * 24, alpha: clamp(Math.min(t * 2, 2.1 - away), 0, 1) };
+}
+
+function updateCatPlay() {
+  if (catPlay.kind && time - catPlay.started > catPlay.wait + catPlaySeconds[catPlay.kind]) {
+    Object.assign(catPlay, { kind: null, next: time + 45 + random() * 80 });
+  }
+  if (stolenFish.colors && time > stolenFish.until) {
+    stolenFish.colors = null;
+    if (!guestMoving()) sendCat(guestPoses[guestRotation.index], time);
+  }
+  while (pawPrints.length && (time - pawPrints[0].at > 90 || pawPrints.length > 70)) pawPrints.shift();
+  if (time < catPlay.next || !catIsFree()) return;
+  catPlay.next = time + 12;
+  if (guestMoving() || guest.action || guestWatchingStar() || riderVisit.started !== null) return;
+  if (dockCat.habit === 'watch' && guestPoses[guestRotation.index] === 'fishing') {
+    startCatPlay('line', 0, 284, 210);
+  } else if (dockCat.habit === 'sit' && weather.snow < 0.3 && !(light.day > 0.5 && seasonShare('winter') > 0.5)) {
+    const side = dockCat.spot === 'corner' ? -1 : 1;
+    startCatPlay('hunt', 2.8, dockCat.x + side * 17, dockCat.y - 24);
+  }
+}
+
+// Crouch and wiggle, leap, swipe, and stroll back.
+function drawCatPlay() {
+  const { rect, stroke } = guestBrush(ctx);
+  const { palette } = catArt;
+  const { kind, wait, side, reach, height } = catPlay;
+  const { x, y } = dockCat;
+  const t = time - catPlay.started - wait;
+  const tail = (cx, cy, lift) => drawCatTail(ctx, [[cx - side * 6, cy - 5], [cx - side * 9, cy - 6], [cx - side * 11, cy - 8 - lift]]);
+  ctx.globalAlpha = 0.35;
+  rect(x - 6 + (t > 0.7 ? reach : 0), y - 1, 13, 1, '#302d38');
+  ctx.globalAlpha = 1;
+  if (t < 0.7) {
+    const shuffle = Math.round(Math.sin(t * 34) * 0.8);
+    tail(x + shuffle, y, Math.sin(t * 20) * 2);
+    drawCatSprite(ctx, 'walk', x + (Math.sin(t * 34) > 0 ? side : 0), y + (t > 0.12 ? 1 : 0), side);
+  } else if (t < 1.25) {
+    const p = (t - 0.7) / 0.55;
+    const cx = x + reach * guestEase(p);
+    const cy = y - Math.sin(p * Math.PI) * height;
+    tail(cx, cy, 3);
+    drawCatSprite(ctx, 'leap', cx, cy, side);
+  } else if (t < 2.15) {
+    // Sitting where it landed, looking for what it just had between its paws.
+    const cx = x + reach;
+    drawCatTail(ctx, [[cx + 4, y - 2], [cx + 7, y - 2], [cx + 9, y - 4], [cx + 8 + Math.sin(time * 7) * 2, y - 8]]);
+    const [left, top] = drawCatSprite(ctx, 'sit', cx, y);
+    const look = Math.sin((t - 1.25) * 7) > 0 ? side : -side;
+    const up = kind === 'hunt' ? 1 : 0;
+    rect(left + 5 + look, top + 5 - up, 1, 1, palette.p);
+    drawCatEyes(left, top - up, look);
+  } else {
+    const p = clamp((t - 2.15) / 0.85, 0, 1);
+    const facing = reach > 0 ? -1 : 1;
+    const cx = x + reach * (1 - p);
+    drawCatTail(ctx, [[cx - facing * 6, y - 6], [cx - facing * 8, y - 10], [cx - facing * 7, y - 13]]);
+    drawCatSprite(ctx, Math.abs(reach) > 2 && Math.floor(time * 7) % 2 ? 'walk' : 'step', cx, y, facing);
+  }
+}
+
+function drawCatPrey() {
+  if (catPlay.kind !== 'hunt') return;
+  const { x, y, alpha } = catPreyAt(time - catPlay.started);
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  ctx.globalAlpha = alpha;
+  if (light.day > 0.5) drawButterfly(ctx, Math.round(x), Math.round(y), '#ffb347', Math.sin(time * 13));
+  else {
+    ctx.globalAlpha = alpha * 0.16;
+    drawEllipsePixels(ctx, x, y, 5, 4, '#ffd88a');
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.fillStyle = '#ffd88a';
+    ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1);
+    ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// How far its paw is pulling the fishing line sideways.
+function linePull() {
+  if (catPlay.kind !== 'line') return 0;
+  const t = time - catPlay.started;
+  return t < 0.4 ? 0 : Math.sin(time * 14) * 2.2 * clamp(catPlaySeconds.line - t, 0, 1);
+}
+
+// Three times in ten the fish he is so proud of disappears. It eats it on the porch.
+const theft = { on: false, at: 5 };
+
+function stealFish() {
+  stolenFish.colors = guest.catchColors;
+  stolenFish.until = Infinity;
+  const legs = [[[298, 216], [295, 216], 0.5, true], [[295, 216], catSpots.behind, 0.62, true], [catSpots.behind, catSpots.porch, 0.9, false]];
+  let start = time;
+  dockCat.route = legs.map(([from, to, seconds, leaping]) => {
+    const leg = { from, to, start, seconds, leaping };
+    start += seconds + 0.06;
+    return leg;
+  });
+  Object.assign(dockCat, { spot: 'porch', nextHabit: 'eat', settleAt: start });
+  stolenFish.until = start + 9;
+}
+
+// The fish in its mouth, or what is left of it on the planks.
+function drawStolenFish(x, y, facing) {
+  if (!stolenFish.colors) return;
+  const { rect } = guestBrush(ctx);
+  const { B, W, F } = stolenFish.colors;
+  rect(x - 4, y - 1, 9, 4, '#1c2740');
+  rect(x - 3, y, 5, 1, B);
+  rect(x - 3, y + 1, 5, 1, W);
+  rect(facing < 0 ? x + 2 : x - 3, y - 1, 2, 3, F);
+}
+
+// Small prints in the snow, where it has walked.
+function leavePrint() {
+  const last = pawPrints[pawPrints.length - 1];
+  if (weather.cover < 0.25 || (last && Math.hypot(last.x - dockCat.x, last.y - dockCat.y) < 3)) return;
+  pawPrints.push({ x: dockCat.x, y: dockCat.y, at: time, side: pawPrints.length % 2 });
+}
+
+function drawPawPrints() {
+  if (!pawPrints.length) return;
+  ctx.fillStyle = lightColor('#39446e', '#8a6f9b', '#7f9fb8', '#6d4a78');
+  for (const print of pawPrints) {
+    ctx.globalAlpha = clamp((90 - time + print.at) / 20, 0, 1) * clamp((weather.cover - 0.15) * 5, 0, 1) * 0.9;
+    ctx.fillRect(Math.round(print.x + guestOffset.x), Math.round(print.y + guestOffset.y) - 1 - print.side, 2, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawCatEyes(left, top, gaze) {
+  const { rect } = guestBrush(ctx);
+  // Looking to one side, its far eye comes closer.
+  for (const eye of [3 + Math.max(0, gaze), 7 + Math.min(0, gaze)]) {
+    rect(left + eye, top + 4, 1, 1, catArt.palette.b);
+    rect(left + eye, top + 5, 1, 1, catArt.palette.B);
+  }
 }
 
 // Curled up and breathing slowly.
@@ -3682,12 +3890,15 @@ function drawTravellingCat(leg) {
     const y = dockCat.y - Math.sin(p * Math.PI) * 17;
     drawCatTail(ctx, [[tail, y - 5], [tail - facing * 4, y - 6], [tail - facing * 7, y - 8]]);
     drawCatSprite(ctx, 'leap', dockCat.x, y, facing);
+    drawStolenFish(dockCat.x + facing * 9, y - 5, facing);
     return;
   }
   const y = dockCat.y;
   const wag = Math.sin(time * 6) * 1.2;
   drawCatTail(ctx, [[tail, y - 6], [tail - facing * 2, y - 10], [tail - facing * (1 + wag), y - 13]]);
   drawCatSprite(ctx, Math.floor(time * 7) % 2 ? 'walk' : 'step', dockCat.x, y, facing);
+  drawStolenFish(dockCat.x + facing * 9, y - 5, facing);
+  leavePrint();
 }
 
 function drawRestingCat(habit) {
@@ -3699,6 +3910,13 @@ function drawRestingCat(habit) {
   const fussed = petted < 2.4;
   const acting = guest.action;
   const age = acting ? time - guest.actionStarted : 0;
+  if (catPlay.kind === 'mouse' || (catPlay.kind === 'hunt' && time > catPlay.started + catPlay.wait)) {
+    drawCatPlay();
+    return;
+  }
+  const mouse = mouseFromCat(150);
+  const prey = catPlay.kind === 'hunt' ? catPreyAt(time - catPlay.started) : null;
+  const eating = habit === 'eat' && stolenFish.colors;
   const thunder = time - lightning.started - 0.5; // the sound comes after the light
   const jumpy = thunder > 0 && thunder < 2.6;
   const woken = petted < 2 || jumpy || (acting === 'wake' && age > 0.15 && age < 3);
@@ -3714,7 +3932,7 @@ function drawRestingCat(habit) {
     drawCatTail(ctx, [[x + 3, y - 2], [x + 6, y - 3], [x + 8 + sway * 0.5, y - 6], [x + 7 + sway, y - 9]]);
     const [left, top] = drawCatSprite(ctx, 'back', x, y);
     // Its ears prick up at a shooting star.
-    if (guestWatchingStar() || cloudShowing()) {
+    if (guestWatchingStar() || cloudShowing() || mouseFromCat(60)) {
       rect(left + 2, top, 1, 1, palette.L);
       rect(left + 8, top, 1, 1, palette.L);
     }
@@ -3725,9 +3943,9 @@ function drawRestingCat(habit) {
       .sort((a, b) => Math.abs(a) - Math.abs(b))[0] : undefined;
     const dancing = dancer !== undefined;
     const tempted = acting === 'catch' && age > 3.4 && age < 6.2;
-    const batting = tempted;
-    const eager = batting || dancing || habit === 'watch';
-    const groom = !eager && !fussed && !jumpy && !acting && (time + 9) % 23 < 3.2;
+    const batting = tempted || (catPlay.kind === 'line' && time > catPlay.started + 0.4);
+    const eager = batting || dancing || prey || habit === 'watch';
+    const groom = !eager && !mouse && !eating && !fussed && !jumpy && !acting && (time + 9) % 23 < 3.2;
     const hop = dancing && Math.sin(time * 9) > 0.35 ? 1 : (batting && Math.sin(time * 12) > 0.2) || (fussed && petted < 0.3) || (jumpy && thunder < 0.25) ? 2 : 0;
     const sway = music.playing && !eager ? (Math.floor(music.beatAt * 10) % 2 ? 1 : -1) * (1 + music.beat * 2.4) : Math.sin(time * (eager ? 5 : 1.5)) * (eager ? 2.4 : 1.6);
     // On the corner its tail hangs over the edge, clear of the lantern.
@@ -3736,20 +3954,17 @@ function drawRestingCat(habit) {
       : [[x + 4, y - 2], [x + 7, y - 2], [x + 9, y - 4], [x + 8 + sway, y - 8]]);
     const [left, top] = drawCatSprite(ctx, 'sit', x, y - hop);
 
-    const content = fussed || groom;
-    const gaze = content ? 0 : dancing ? Math.sign(Math.round(dancer / 8)) : pose === 'guitar' || eager || Math.sin(time * 0.37) > 0.5 ? -1 : 0;
-    const up = tempted || dancing ? 1 : 0;
+    const content = fussed || groom || (eating && Math.sin(time * 1.1) > 0.2);
+    const gaze = content ? 0 : dancing ? Math.sign(Math.round(dancer / 8)) : prey ? Math.sign(prey.x - x) : batting ? -1
+      : mouse ? (Math.abs(mouse[0]) < 6 ? 0 : Math.sign(mouse[0])) : pose === 'guitar' || eager || Math.sin(time * 0.37) > 0.5 ? -1 : 0;
+    const up = !content && (tempted || dancing || prey || (mouse && mouse[1] < -14)) ? 1 : 0;
     const shut = content || (!jumpy && (time + 1.4) % 4.8 > 4.62);
     rect(left + 5 + gaze, top + 5 - up, 1, 1, palette.p);
-    // Looking to one side, its far eye comes closer.
     if (shut) {
       rect(left + 3, top + 4, 2, 1, palette.d);
       rect(left + 6, top + 4, 2, 1, palette.d);
     } else {
-      for (const eye of [3 + Math.max(0, gaze), 7 + Math.min(0, gaze)]) {
-        rect(left + eye, top + 4 - up, 1, 1, palette.b);
-        rect(left + eye, top + 5 - up, 1, 1, palette.B);
-      }
+      drawCatEyes(left, top - up, gaze);
     }
     if (batting || groom) {
       const paw = batting ? (Math.sin(time * 14) > 0 ? [-3, 5] : [-3, 7]) : [1, Math.sin(time * 9) > 0 ? 6 : 7];
@@ -3759,6 +3974,7 @@ function drawRestingCat(habit) {
       rect(reach[1][0], reach[1][1], 1, 1, palette.W);
     }
   }
+  if (eating) drawStolenFish(x - 8, y - 3 + (Math.sin(time * 9) > 0.5 ? 1 : 0), -1);
   if (fussed) drawHearts(ctx, x, y - 13, petted, 3, 2.4);
 }
 
@@ -6148,7 +6364,10 @@ function clickGuest() {
     }[pose];
     guest.actionStarted = time;
     guest.splashes = 0;
-    if (pose === 'fishing') guest.catchColors = jumpColors[Math.floor(random() * jumpColors.length)];
+    if (pose === 'fishing') {
+      guest.catchColors = jumpColors[Math.floor(random() * jumpColors.length)];
+      theft.on = dockCat.habit === 'watch' && catIsFree() && random() < 0.3;
+    }
     if (pose === 'guitar') startFishDance();
     if (pose === 'telescope' && !starsAreOut()) launchBalloon();
     if (pose === 'telescope') guest.shape = (guest.shape + 1 + Math.floor(random() * 3)) % guestConstellations.length;
@@ -6175,8 +6394,10 @@ function updateGuest(delta) {
 
   if (guest.action) {
     const age = time - guest.actionStarted;
+    if (guest.action === 'catch' && theft.on && age > theft.at && !stolenFish.colors && dockCat.habit === 'watch') stealFish();
     while (guest.action === 'catch' && guest.splashes < guestCatchSplashes.length && age >= guestCatchSplashes[guest.splashes][0]) {
-      const [, splashX, strength, loud] = guestCatchSplashes[guest.splashes++];
+      const [moment, splashX, strength, loud] = guestCatchSplashes[guest.splashes++];
+      if (theft.on && moment === 6.5) continue;
       addRipple(splashX + guestOffset.x, 235 + guestOffset.y, strength);
       if (loud) wildlife.splash(splashX + guestOffset.x, 235 + guestOffset.y, time);
     }
@@ -6205,6 +6426,7 @@ function updateGuest(delta) {
     if (random() < 0.4 && riderCanVisit()) startRiderVisit();
   }
   updateCat();
+  updateCatPlay();
   updateVisitor(delta);
 
   if (!guest.throwing) return;
@@ -6956,6 +7178,7 @@ function drawCabinNow() {
   ctx.globalAlpha = 1;
   ctx.drawImage(litCabin.canvas, 0, 0);
   drawSnow(landSnow);
+  drawPawPrints();
   ctx.globalAlpha = light.windows;
   if (light.windows > 0) ctx.drawImage(windowGlow, 0, 0);
   ctx.globalAlpha = light.lantern;
@@ -7023,6 +7246,7 @@ function paint(delta) {
   drawFalling();
   drawVisitor();
   drawFishDance();
+  drawCatPrey();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
   drawFallingWeather();
@@ -7064,6 +7288,7 @@ function isSkyAt(x, y) {
 
 canvas.addEventListener('pointermove', (event) => {
   movePointer(event);
+  noticeWiggle();
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
