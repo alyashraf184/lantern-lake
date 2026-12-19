@@ -3297,6 +3297,7 @@ function drawGuestAside(ctx, time, pose, act, t) {
 const catArt = (() => {
   const palette = {
     o: '#2d2b3a', G: '#c5c6d0', g: '#a0a1b3', L: '#dddee5', W: '#f2f1f2', p: '#e0a0a4', d: '#55536a',
+    k: '#83849a', // the faint darker markings in its fur
     b: '#1d4f9e', B: '#3fa9ff', // its blue eyes: the upper and the lower half
   };
   const art = {
@@ -3305,39 +3306,39 @@ const catArt = (() => {
       '..o.....o....',
       '.opo...opo...',
       '.oGGoooGGo...',
-      'oGGGGGGGGGo..',
-      'oGGGGGGGGGo..',
+      'oGGGkGkGGGo..',
+      'oGGGGkGGGGo..',
       'oGWWWWWWWGo..',
       '.oWWWWWWWoo..',
-      'oWWGWWWGWoGo.',
-      '.oWWWWWoGGGGo',
-      '.oGWWWGGgGGGo',
-      '..oGWGGGGgGGo',
-      '.oGWoWGgGGGgo',
+      'oWWGWWWGWoko.',
+      '.oWWWWWoGGkGo',
+      '.oGWWWGGgGGko',
+      '..oGWGGGkgGGo',
+      '.oGWoWGgGGkgo',
       '.oWWoWWoGGGGo',
     ],
     back: [
       '..o.....o....',
       '.oGo...oGo...',
       '.oGGoooGGo...',
+      'oGGGkGkGGGo..',
+      'oGGgGkGgGGo..',
       'oGGGGGGGGGo..',
-      'oGGgGGGgGGo..',
-      'oGGGGGGGGGo..',
-      '.oGGgGgGGoo..',
+      '.oGGgkgGGoo..',
       'oGGGGGGGGGGo.',
-      'oGgGGGGGGgGo.',
-      'oGGGgGGgGGGGo',
-      'oGGGGGGGGGGGo',
+      'oGgGGkkGGgGo.',
+      'oGGGgGGgGGGko',
+      'oGkGGkkGGGkGo',
       'oGgGGGGGGGgGo',
       '.oGoGGoGGoGo.',
     ],
     curl: [
       '.o...o..oooo...',
-      'oGo.oGooGGGGo..',
-      'oGGoGGoGgGGGGo.',
-      'oGGGGGGoGGGgGGo',
-      'oddGddGGoGGGGGo',
-      'oGWpWGGGGoGgGGo',
+      'oGo.oGooGkGGo..',
+      'oGkokGoGgGkGGo.',
+      'oGGGGGGoGGGgGko',
+      'oddGddGGoGkGGGo',
+      'oGWpWGGGGoGgGko',
       'oWWWWWooGGGGGGo',
       '.oWWooWWWWWGGo.',
       '..ooo.ooooooo..',
@@ -3345,10 +3346,10 @@ const catArt = (() => {
     walk: [
       'o...o..........',
       'oGooGo.........',
-      'oGGGGGooooooo..',
-      'oGbGbGGGGgGGGo.',
-      'oWWpWGGgGGGGGGo',
-      'oWWWGGGGGGgGGGo',
+      'oGkGkGooooooo..',
+      'oGbGbGGkGgkGGo.',
+      'oWWpWGGgkGGkGGo',
+      'oWWWGGGGGGgGGko',
       '.oWWWGgGGGGGGGo',
       '..oWGWGGWGgGGo.',
       '...oGGoooGGo...',
@@ -3357,10 +3358,10 @@ const catArt = (() => {
     step: [
       'o...o..........',
       'oGooGo.........',
-      'oGGGGGooooooo..',
-      'oGbGbGGGGgGGGo.',
-      'oWWpWGGgGGGGGGo',
-      'oWWWGGGGGGgGGGo',
+      'oGkGkGooooooo..',
+      'oGbGbGGkGgkGGo.',
+      'oWWpWGGgkGGkGGo',
+      'oWWWGGGGGGgGGko',
       '.oWWWGgGGGGGGGo',
       '..oWGWGGWGgGGo.',
       '..oGGo...oGGo..',
@@ -3369,9 +3370,9 @@ const catArt = (() => {
     leap: [
       'o...o...........',
       'oGooGooooooo....',
-      'oGGGGGGGGgGGoo..',
-      'oGbGbGGgGGGGGGo.',
-      'oWWpWGGGGGgGGGGo',
+      'oGkGkGGkGgkGoo..',
+      'oGbGbGGgkGGkGGo.',
+      'oWWpWGGGGGgGGkGo',
       'oWWWWGGGGGGGGGGo',
       '.oWWGGWWGWWoGGGo',
       'oGGoooooooo.oGGo',
@@ -3422,6 +3423,11 @@ function drawCatTail(ctx, points) {
   stroke(points, 3, catArt.palette.G);
   stroke(points.slice(1), 1, catArt.palette.L);
   const [x, y] = points[points.length - 1];
+  const [bx, by] = points[points.length - 2];
+  for (const along of [0.15, 0.6]) {
+    const across = Math.abs(x - bx) > Math.abs(y - by);
+    rect(mix(bx, x, along) - (across ? 0 : 1), mix(by, y, along) - (across ? 1 : 0), across ? 1 : 3, across ? 3 : 1, catArt.palette.k);
+  }
   rect(x - 1, y - 1, 3, 2, catArt.palette.W);
 }
 
