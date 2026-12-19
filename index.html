@@ -1314,13 +1314,14 @@ function createWildlife(isWaterAt) {
       const x = Math.round(fly.x);
       const y = Math.round(fly.y);
       const flicker = (Math.sin(time * fly.rhythm + fly.flash) + 1) / 2;
+      const dry = 1 - Math.max(weather.rain, weather.snow, weather.fog * 0.6) * 0.9;
       if (light.day > 0.05) {
-        ctx.globalAlpha = light.day;
+        ctx.globalAlpha = light.day * dry;
         const beat = Math.sin(time * (fly.dragonfly ? 40 : 13) + fly.flash);
         if (fly.dragonfly) drawDragonfly(ctx, x, y, fly.wings, beat, Math.sign(fly.vx));
         else drawButterfly(ctx, x, y, fly.wings, beat);
       }
-      const glow = 1 - light.day - light.dawn * 0.45;
+      const glow = (1 - light.day - light.dawn * 0.45) * dry;
       if (glow <= 0.02) continue;
       const alpha = (0.19 + flicker ** 2 * 0.63 + (fleeing ? 0.12 : 0)) * glow;
       ctx.globalAlpha = alpha * 0.11;
@@ -3445,14 +3446,14 @@ const dockCat = { x: 0, y: 0, spot: 'beside', habit: 'sit', nextHabit: null, set
 
 // Puts it straight into place, for when the wallpaper starts.
 function settleCat(pose) {
-  const [spot, habit] = catHabits[pose];
+  const [spot, habit] = catPlace(pose);
   const [x, y] = catSpots[spot];
   Object.assign(dockCat, { x, y, spot, habit, nextHabit: null, route: [] });
 }
 
 // Plans the way to its next spot. The lantern is in the way of the corner, so it leaps over that.
 function sendCat(pose, startAt) {
-  const [spot, habit] = catHabits[pose];
+  const [spot, habit] = catPlace(pose);
   const viaLeap = dockCat.spot === 'corner' || spot === 'corner';
   const stops = dockCat.spot === spot ? [] : viaLeap ? ['behind', spot] : [spot];
   let from = dockCat.spot;
@@ -3928,12 +3929,14 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, nightNaps: true };
+const settings = { timeMode: 0, nightNaps: true, weather: 0 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
   [15.7, 'day'], [16.6, 'sunset'], [17.2, 'sunset'], [18.1, 'night'], [24, 'night'],
 ];
+// rain, fog and snow are how much of each there is right now, from 0 to 1. cover is the snow lying on the ground.
+const weather = { kind: 'clear', next: 240, rain: 0, fog: 0, snow: 0, cover: 0 };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
 // 0 follows the clock; the others hold one time of day.
@@ -4014,6 +4017,7 @@ function updateLight() {
   const blend = from === to ? 0 : Math.round((hour - start) / (end - start) * 96) / 96;
   light.windows = byHour([[0, 1], [7.5, 1], [8.1, 0], [15.8, 0], [16.2, 1], [24, 1]], hour);
   light.lantern = byHour([[0, 1], [7.1, 1], [7.4, 0], [16.1, 0], [16.3, 1], [24, 1]], hour);
+  light.windows = Math.max(light.windows, clamp((weather.rain + weather.snow * 0.8 - 0.4) * 2, 0, 1));
   const key = `${from} ${to} ${blend}`;
   if (key === light.key) return;
   Object.assign(light, { from, to, mix: blend, key });
@@ -4685,6 +4689,319 @@ function overBalloon(x, y) {
   return Boolean(place) && Math.abs(x - place.x) <= 9 && y > place.y - 22 && y < place.y + 5;
 }
 
+// The weather. It is made up by the page itself: nothing is looked up online. Dry spells last 12 to 35 minutes and
+// rain, fog or snow 6 to 14 minutes. Snow only comes in winter, unless it is chosen in the settings.
+const weatherKinds = ['rain', 'fog', 'snow'];
+
+function nextWeather() {
+  if (weather.kind !== 'clear') return 'clear';
+  const winter = [10, 11, 0, 1, 2].includes(new Date().getMonth());
+  const roll = random();
+  return winter ? (roll < 0.45 ? 'snow' : roll < 0.8 ? 'rain' : 'fog') : (roll < 0.68 ? 'rain' : 'fog');
+}
+
+function updateWeather(delta) {
+  if (settings.weather > 0) {
+    weather.kind = ['clear', 'rain', 'snow', 'fog'][settings.weather - 1];
+    weather.next = time + 120;
+  } else if (time > weather.next) {
+    weather.kind = nextWeather();
+    weather.next = time + 60 * (weather.kind === 'clear' ? 12 + random() * 23 : 6 + random() * 8);
+  }
+  const wasWet = weather.rain > 0.3;
+  for (const kind of weatherKinds) {
+    const target = weather.kind === kind ? 1 : 0;
+    weather[kind] += clamp(target - weather[kind], -delta / 20, delta / 20);
+  }
+  weather.cover = clamp(weather.cover + delta * (weather.snow / 130 - (1 - weather.snow) / 260 - weather.rain / 60), 0, 1);
+  umbrella.open += clamp((weather.rain > 0.3 ? 1 : 0) - umbrella.open, -delta / 1.6, delta / 1.6);
+  umbrella.head = mix(umbrella.head, clamp(guestCrown.y, 176, 192), 1 - Math.exp(-delta * 5));
+  // The cat does not like getting wet: it waits under the eaves until the rain stops.
+  if (wasWet !== weather.rain > 0.3 && !guestMoving()) sendCat(guestPoses[guestRotation.index], time);
+}
+
+// Where the cat wants to be.
+function catPlace(pose) {
+  return weather.rain > 0.3 && pose !== 'cat' ? ['porch', 'curl'] : catHabits[pose];
+}
+
+// Heavy cloud over the whole sky, painted again only when the light changes.
+const overcast = { canvas: layer(() => {}), key: '' };
+const overcastBanks = [[46, 11], [28, 14], [8, 15]].map(([y, size], bank) => {
+  const puffRandom = seededRandom(4471 + bank * 97);
+  const count = Math.round(WIDTH / (size * 0.95));
+  const puffs = Array.from({ length: count }, (_, i) => [i / count * WIDTH, VIEW.top + y - size + puffRandom() * 6, size * (0.7 + puffRandom() * 0.6)]);
+  return [-WIDTH, 0, WIDTH].flatMap((shift) => puffs.map(([x, top, radius]) => [x + shift, top, radius]));
+});
+
+function drawOvercast() {
+  const amount = clamp(weather.rain * 0.9 + weather.snow * 0.8 + weather.fog * 0.45, 0, 0.9);
+  if (amount < 0.01) return;
+  if (overcast.key !== light.key) {
+    overcast.key = light.key;
+    const painter = overcast.canvas.getContext('2d');
+    painter.clearRect(0, 0, WIDTH, HEIGHT);
+    painter.fillStyle = lightColor('#262c48', '#a79db6', '#a9bcc6', '#7a5270');
+    painter.fillRect(0, 0, WIDTH, WATERLINE);
+    const colors = [
+      lightColor('#353b5d', '#cdbcc8', '#cfdbe1', '#ad727e'),
+      lightColor('#2f3556', '#bdadc0', '#bfced7', '#95637b'),
+      lightColor('#292f4d', '#ae9fb9', '#b1c2cd', '#825777'),
+    ];
+    for (const puffs of overcastBanks) drawPuffs(painter, puffs, 0, 0, colors);
+  }
+  const drift = time * 2 % WIDTH;
+  ctx.globalAlpha = amount;
+  ctx.drawImage(overcast.canvas, drift, 0);
+  ctx.drawImage(overcast.canvas, drift - WIDTH, 0);
+  ctx.globalAlpha = 1;
+}
+
+// Fog: long soft wisps in a texture that repeats, drifting at two speeds. A thin mist also lies on the lake at dawn.
+const fogShape = layer((painter) => {
+  const image = painter.createImageData(WIDTH, HEIGHT);
+  const fogRandom = seededRandom(515);
+  const noise = [[60, 9, 0.65], [24, 5, 0.35]].map(([width, height, weight]) => ({
+    width, height, weight, columns: WIDTH / width, grid: Array.from({ length: 40 }, () => Array.from({ length: WIDTH / width }, () => fogRandom())),
+  }));
+  const smooth = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < 70; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      let value = 0;
+      for (const { width, height, weight, columns, grid } of noise) {
+        const [cx, cy] = [Math.floor(x / width), Math.floor(y / height)];
+        const [fx, fy] = [smooth(x / width - cx), smooth(y / height - cy)];
+        const next = (cx + 1) % columns;
+        value += weight * mix(mix(grid[cy][cx], grid[cy][next], fx), mix(grid[cy + 1][cx], grid[cy + 1][next], fx), fy);
+      }
+      const level = Math.round(clamp((value - 0.26) * 1.9 * Math.sin(y / 69 * Math.PI) ** 0.7, 0, 1) * 5) / 5;
+      const at = (y * WIDTH + x) * 4;
+      image.data.set([255, 255, 255, level * 150], at);
+    }
+  }
+  painter.putImageData(image, 0, 0);
+});
+const litFog = litLayer(Object.fromEntries(Object.entries({ night: '#7482ab', dawn: '#ffe6de', day: '#f0f7f8', sunset: '#eeb3a2' })
+  .map(([phase, color]) => [phase, recolor(fogShape, () => hexToRgb(color))])));
+
+function drawFogBand(y, speed, alpha) {
+  if (alpha < 0.01) return;
+  const drift = Math.floor(time * speed % WIDTH);
+  ctx.globalAlpha = Math.min(1, alpha);
+  for (const x of [drift, drift - WIDTH]) ctx.drawImage(litFog.canvas, 0, 0, WIDTH, 70, x, y, WIDTH, 70);
+  ctx.globalAlpha = 1;
+}
+
+function drawFarFog() {
+  const mist = light.dawn * 0.55;
+  if (weather.fog > 0.01) {
+    ctx.globalAlpha = weather.fog * 0.42;
+    ctx.fillStyle = lightColor('#46527a', '#e6cfd2', '#d5e3e8', '#b98393');
+    ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  }
+  drawFogBand(118, 2.1, weather.fog * 0.8);
+  drawFogBand(146, 3.2, weather.fog + mist);
+  drawFogBand(180, 4.6, weather.fog * 0.8 + mist * 0.5);
+}
+
+// Rings on the lake and streaks in the air.
+const rainDrops = Array.from({ length: 210 }, (_, index) => {
+  const dropRandom = seededRandom(1201 + index * 77);
+  const near = index % 3 === 0;
+  return { x: dropRandom() * 420, offset: dropRandom() * 260, speed: near ? 270 : 200, length: near ? 7 : 5, alpha: near ? 0.62 : 0.38 };
+});
+const rainRings = Array.from({ length: 34 }, (_, index) => ({ period: 0.7 + (index * 37 % 11) / 18, offset: index * 0.37, seed: 331 + index * 53 }));
+
+function drawRainOnLake() {
+  if (weather.rain < 0.05) return;
+  ctx.fillStyle = lightColor('#8ea3c4', '#fbe4e2', '#eaf8fa', '#f0b8a4');
+  for (let i = 0; i < rainRings.length * weather.rain; i++) {
+    const ring = rainRings[i];
+    const turns = (time + ring.offset) / ring.period;
+    const age = turns % 1;
+    const place = seededRandom(ring.seed + Math.floor(turns) * 7919);
+    const x = Math.round(VIEW.left + place() * VIEW.width);
+    const y = Math.round(WATERLINE + 3 + place() ** 1.3 * (VIEW.bottom - WATERLINE - 5));
+    if (!isWaterAt(x, y)) continue;
+    const size = Math.round((1 + (y - WATERLINE) / 22) * age) + 1;
+    ctx.globalAlpha = (1 - age) * 0.5;
+    if (age < 0.25) ctx.fillRect(x, y - 1, 1, 1);
+    ctx.fillRect(x - size, y, size, 1);
+    ctx.fillRect(x + 1, y, size, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFallingWeather() {
+  const gloom = weather.rain * 0.15 + weather.snow * 0.05;
+  if (gloom > 0.005) {
+    ctx.globalAlpha = gloom;
+    ctx.fillStyle = lightColor('#141c38', '#6a6488', '#4c6a80', '#4a2f55');
+    ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  }
+  drawFogBand(188, 6.5, weather.fog * 0.6);
+  if (weather.rain > 0.02) {
+    ctx.fillStyle = lightColor('#a3b6dc', '#fff0ee', '#f2fbff', '#ffd9c8');
+    for (let i = 0; i < rainDrops.length * weather.rain; i++) {
+      const drop = rainDrops[i];
+      const fall = (drop.offset + time * drop.speed) % 260;
+      const x = VIEW.left + (drop.x - fall * 0.16 + 420) % 420 - 10;
+      const y = VIEW.top - 12 + fall;
+      ctx.globalAlpha = drop.alpha;
+      for (let part = 0; part < drop.length; part += 2) ctx.fillRect(Math.round(x - part * 0.16), Math.round(y + part), 1, 2);
+    }
+    // Drops bursting on the roof.
+    ctx.globalAlpha = 0.5 * weather.rain;
+    for (let i = 0; i < 10; i++) {
+      const place = seededRandom(91 + i * 17 + Math.floor(time * 7 + i * 0.4) * 131);
+      const along = place();
+      ctx.fillRect(Math.round(mix(cabinX(348), cabinX(400), along)), Math.round(mix(cabinY(117), cabinY(108), along)) - 1 - Math.floor(place() * 2), 1, 1);
+    }
+  }
+  if (weather.snow > 0.02) {
+    ctx.fillStyle = lightColor('#d5def5', '#fff3f0', '#ffffff', '#ffe6d6');
+    for (let i = 0; i < rainDrops.length * weather.snow; i++) {
+      const flake = rainDrops[i];
+      const near = i % 3 === 0;
+      const fall = (flake.offset + time * (near ? 17 : 11)) % 215;
+      const x = VIEW.left + (flake.x - time * 4 + Math.sin(time * 0.9 + flake.offset) * 5 + 42000) % 420 - 10;
+      ctx.globalAlpha = near ? 0.95 : 0.65;
+      ctx.fillRect(Math.round(x), Math.round(VIEW.top - 6 + fall), near && i % 2 ? 2 : 1, near && i % 2 ? 2 : 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Lying snow. Every pixel it can settle on has its own moment to turn white, chosen by what it belongs to:
+// [first moment, how spread out, how many of them ever turn], on a scale where 1 is fully snowed in.
+const snowPlaces = new Map(Object.entries({
+  // the roof, whose shingle lines stay visible
+  '#824a50': [0.08, 0.5, 1], '#9e6161': [0, 0.15, 1], '#a56162': [0, 0.15, 1], '#73424d': [0.4, 0.5, 0.8], '#a05d59': [0.4, 0.5, 0.8],
+  '#a36560': [0.1, 0.4, 1], '#693b48': [0.75, 0.25, 0.35], '#b77869': [0.1, 0.3, 0.9], '#b3776c': [0, 0.15, 1], '#9d6258': [0, 0.15, 1],
+  '#a08083': [0, 0.2, 1], '#ae8b8a': [0, 0.2, 1],
+  // railing, sills, steps and the dock
+  '#a07a5f': [0.1, 0.3, 0.95], '#ad7956': [0.1, 0.3, 0.9], '#76615a': [0.25, 0.6, 0.62], '#937968': [0.2, 0.5, 0.8], '#a5826f': [0.1, 0.4, 0.9],
+  // the ground and the stones
+  '#15283a': [0.45, 0.5, 0.8], '#253c49': [0.15, 0.6, 1], '#324a4c': [0.1, 0.4, 1], '#354747': [0.1, 0.4, 1], '#1d303e': [0.3, 0.6, 0.95],
+  '#30434a': [0.1, 0.4, 1], '#355359': [0.1, 0.3, 1], '#304955': [0.2, 0.5, 0.9], '#3c5253': [0.1, 0.4, 1], '#344b4f': [0.2, 0.5, 0.9],
+  '#293e49': [0.2, 0.5, 0.9], '#3e5250': [0.1, 0.4, 1], '#3b5159': [0, 0.2, 1], '#3a4d53': [0.4, 0.5, 0.5],
+  // the branches of the trees
+  '#2c4956': [0.05, 0.3, 1], '#2a4550': [0.05, 0.3, 1], '#2b4a52': [0.05, 0.3, 1], '#274554': [0.05, 0.3, 1], '#344c55': [0.05, 0.3, 1],
+  '#23394a': [0.3, 0.7, 0.7], '#1d3340': [0.3, 0.7, 0.62], '#203c46': [0.3, 0.7, 0.62], '#19313f': [0.3, 0.7, 0.62], '#273e48': [0.3, 0.7, 0.7],
+}).map(([hex, place]) => [hexToRgb(hex).join(), place]));
+
+// A fixed random number for a spot.
+function spotNoise(x, y) {
+  const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function findSnowPixels(source, choose) {
+  const { data } = source.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT);
+  const found = [];
+  for (let y = VIEW.top; y < VIEW.bottom; y++) {
+    for (let x = VIEW.left; x < VIEW.right; x++) {
+      const at = (y * WIDTH + x) * 4;
+      // Short sideways runs look like drifts; single dots look like noise.
+      const grain = spotNoise((x + (y * 5) % 7) >> 2, y);
+      const chance = spotNoise((x + (y * 3) % 5) >> 2, y + 400);
+      if (!data[at + 3]) continue;
+      const place = choose(data[at], data[at + 1], data[at + 2], x, y);
+      if (!place || chance > place[2]) continue;
+      // Patches grow together instead of appearing as loose dots.
+      const patch = 0.5 + 0.25 * (Math.sin(x * 0.31 + y * 0.17) + Math.sin(y * 0.43 - x * 0.12));
+      found.push({ at, moment: 0.04 + (place[0] + place[1] * (patch * 0.6 + grain * 0.4)) * 0.9, tone: clamp((brightness(data[at], data[at + 1], data[at + 2]) - 45) / 60, 0, 1) });
+    }
+  }
+  return { found, canvas: layer(() => {}), key: '' };
+}
+const landSnow = findSnowPixels(cabin, (r, g, b) => snowPlaces.get([r, g, b].join()));
+// On the mountains the snow line creeps down from the peaks, with a ragged edge.
+const farSnow = findSnowPixels(scenery, (r, g, b, x, y) => {
+  if (g - r >= 11) return [0.35, 0.5, 0.72];
+  const edge = Math.sin(x * 0.45) * 2.5 + Math.sin(x * 0.17 + 1) * 5 + (brightness(r, g, b) < 60 ? 9 : 0);
+  const depth = (y + edge - 106) / 52;
+  return depth > 1 ? null : [Math.max(0, depth * 0.85), 0.08, 1];
+});
+
+function drawSnow(snow) {
+  if (weather.cover < 0.02) return;
+  const cover = Math.ceil(weather.cover * 48) / 48;
+  const key = `${cover} ${light.key}`;
+  if (snow.key !== key) {
+    snow.key = key;
+    const painter = snow.canvas.getContext('2d');
+    const image = painter.createImageData(WIDTH, HEIGHT);
+    const tones = [
+      ['#5d6b98', '#a98fb4', '#b6cfdf', '#8c6390'], ['#7a89b5', '#cfb1c5', '#d7e6ee', '#b98098'],
+      ['#95a4cc', '#f0d3d8', '#eef5f8', '#eaae9c'], ['#b3c0e2', '#fff0ec', '#ffffff', '#ffd9b8'],
+    ].map((colors) => lightColor(...colors).match(/\d+/g).map(Number));
+    for (const { at, moment, tone } of snow.found) {
+      if (moment > cover) continue;
+      image.data.set(tones[Math.round(tone * 3)], at);
+      image.data[at + 3] = 255;
+    }
+    painter.putImageData(image, 0, 0);
+  }
+  ctx.drawImage(snow.canvas, 0, 0);
+}
+
+// His umbrella stands in the dock. The pole slides up, then the canopy opens.
+const umbrella = { open: 0, head: 190 };
+
+function drawUmbrellaPole() {
+  if (umbrella.open <= 0) return;
+  const { rect } = guestBrush(ctx);
+  const top = Math.round(mix(212, umbrella.head - 12, guestPhase(umbrella.open, 0, 0.5)));
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  rect(328, top, 3, 214 - top, '#282735');
+  rect(329, top, 1, 214 - top, '#9a7a5a');
+  ctx.restore();
+}
+
+function drawUmbrellaCanopy() {
+  if (umbrella.open <= 0) return;
+  const { rect } = guestBrush(ctx);
+  const top = Math.round(mix(204, umbrella.head - 16, guestPhase(umbrella.open, 0, 0.5)));
+  const spread = guestPhase(umbrella.open, 0.5, 1);
+  const width = mix(2, 22, spread);
+  const rows = Math.round(mix(20, 11, spread));
+  const middle = mix(329, 322, spread);
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  rect(Math.round(mix(329, 322, spread)), top - 2, 1, 3, '#282735');
+  for (let row = 0; row <= rows; row++) {
+    const half = width * Math.sqrt(1 - ((rows - row) / (rows + 0.6)) ** 2);
+    const left = Math.round(middle - half);
+    const right = Math.round(middle + half);
+    for (let x = left; x <= right; x++) {
+      const along = (x - middle) / (half + 0.01);
+      const panel = Math.floor((along + 1) * 2.5);
+      // The hem curves up between the ribs.
+      if (spread > 0.6 && row === rows && Math.abs((along + 1) * 2.5 % 1 - 0.5) < 0.3) continue;
+      const edge = x === left || x === right || row === 0 || row === rows;
+      rect(x, top + row, 1, 1, edge ? '#282735' : panel % 2 ? '#f0ca6a' : row < rows * 0.4 ? '#e3a43c' : '#cb8730');
+    }
+  }
+  ctx.restore();
+}
+
+// Snow gathers on his beanie while he sits out in it.
+function drawSnowyBeanie() {
+  const amount = clamp(weather.cover * 3 - 0.4, 0, 1) * clamp(weather.snow * 3, 0, 1);
+  if (amount < 0.1 || guestMoving()) return;
+  const { rect } = guestBrush(ctx);
+  ctx.save();
+  ctx.translate(guestOffset.x, guestOffset.y);
+  const half = Math.round(amount * 4);
+  const x = Math.round(guestCrown.x);
+  const y = Math.round(guestCrown.y);
+  rect(x - half, y, half * 2 + 1, 1, '#f4f7fd');
+  if (amount > 0.6) rect(x - half + 1, y - 1, half * 2 - 1, 1, '#ffffff');
+  ctx.restore();
+}
+
 function addRipple(x, y, strength = 1) {
   if (ripples.length >= 12) ripples.shift();
   ripples.push({ x, y, started: time, strength });
@@ -4975,6 +5292,7 @@ function drawGuest() {
 function drawCabinNow() {
   ctx.globalAlpha = 1;
   ctx.drawImage(litCabin.canvas, 0, 0);
+  drawSnow(landSnow);
   ctx.globalAlpha = light.windows;
   if (light.windows > 0) ctx.drawImage(windowGlow, 0, 0);
   ctx.globalAlpha = light.lantern;
@@ -4985,6 +5303,7 @@ function drawCabinNow() {
 function paint(delta) {
   ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
   ctx.imageSmoothingEnabled = false;
+  updateWeather(delta);
   updateLight();
   updateGuest(delta);
   heavens.draw(ctx, time, pointer);
@@ -4993,24 +5312,32 @@ function paint(delta) {
   drawCloudShow();
   drawBirds();
   drawBalloon();
+  drawOvercast();
   drawMeteors();
   drawGreatMeteor();
   if (guest.action === 'gaze' && starsAreOut()) drawConstellation(ctx, guest.shape, time - guest.actionStarted);
   ctx.drawImage(litScenery.canvas, 0, 0);
+  drawSnow(farSnow);
   drawWater(time);
+  drawRainOnLake();
   inThisLight(() => rider.draw(ctx, time, pointer));
+  drawFarFog();
   wildlife.drawFish(ctx, time, delta, pointer);
   drawRipples();
   drawPebble();
   drawSmoke(time);
   drawCabinNow();
   inThisLight(() => drawCat(false), 0.35);
+  if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
   inThisLight(drawGuest);
+  drawSnowyBeanie();
+  if (umbrella.open > 0) inThisLight(drawUmbrellaCanopy);
   inThisLight(() => drawCat(true), 0.35);
   drawVisitor();
   drawFishDance();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
+  drawFallingWeather();
 }
 
 function fit() {
