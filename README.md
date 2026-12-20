@@ -67,7 +67,7 @@ Some things happen by themselves: the cat finds its own place for each pose, he 
 - **New Year:** fireworks over the mountains at midnight on 31 December, for a quarter of an hour. Click the sky to launch one yourself.
 - **Northern lights:** on about one night in six.
 - **Animals:** an owl on the roof at night, ducks crossing the lake by day, and deer drinking on the far shore, mostly at dawn and sunset.
-- **The rider:** Cass Holloway, an old drifter with a feather in his hat, and his horse Biscuit. Rest the mouse on him and he plays the harmonica. When the fire is lit in the evening, he sometimes comes round and sits down with him. Click the rider while the fire is lit to invite him, and click the door to say goodbye.
+- **The rider:** Rowan, who keeps the lanterns around the lake, in a green hooded cloak, and his white pony Moth. Rest the mouse on him and he plays the flute. Click him and he waves while his lantern flares up. When the fire is lit in the evening, he sometimes comes round and sits down with him. Click the rider while the fire is lit to invite him, and click the door to say goodbye.
 - **Someone at home:** a shadow passes behind the windows now and then.
 - **Special days:** string lights in December, a pumpkin at the end of October, and a cake on your birthday.
 - **Music:** when something is playing, he picks up his guitar, the cat's tail keeps time and the fireflies pulse. Lively passes the page a set of loudness numbers; no sound is recorded, stored or sent.

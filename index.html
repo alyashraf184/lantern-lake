@@ -4387,52 +4387,48 @@ function drawVisitor() {
 }
 
 
-// Cass Holloway, the old drifter across the lake: a tall cream hat with a coral feather, a long crimson coat, a yellow scarf,
-// a silver moustache and a harmonica. His palomino is called Biscuit. Every part has its own clear colour, so that he
-// can be made out from this far away.
+// Rowan, who keeps the lanterns around the lake: a green hooded cloak with gold trim, a short auburn beard, a wooden flute,
+// and a lantern on a crook behind him. His white pony is called Moth, and grazes when nothing is going on. They are on the
+// far shore, so they are drawn small: 27 pixels from the hood to the hooves.
 function createFarRider() {
-  const originX = 168;
-  const originY = 143;
-  const width = 44;
-  const bounds = { left: 172, right: 211, top: 139, bottom: 184 };
+  const originX = 176;
+  const originY = 155;
+  const width = 30;
+  const bounds = { left: 174, right: 206, top: 155, bottom: 184 };
   const colors = {
-    o: '#241c2b', W: '#ffe2a0', L: '#eab45c', M: '#c98b3e', D: '#96622f', k: '#fff1d2', K: '#d9c399', p: '#8a5a4c', n: '#4a3f4c', e: '#191824',
-    // hat, feather, hair, skin
-    E: '#f4e8cd', H: '#d2bd97', A: '#a58e6c', q: '#2c8c88', Q: '#f2745a', N: '#e6e8ef', h: '#a9adbd', T: '#cf9470', U: '#ecb993', S: '#9c654e',
-    // coat, scarf, leather, trousers
-    s: '#b23448', l: '#dc6470', d: '#7c2238', y: '#ffd257', Y: '#c8912f', c: '#6e4327', C: '#9c673c', B: '#47291b', t: '#3f4560', u: '#5c6484', r: '#2c7f80', R: '#79c0b4', w: '#fff6dc',
+    // pony: coat, dapples, mane, muzzle, hooves
+    o: '#241f30', W: '#ffffff', L: '#e4e6ef', M: '#b3b7cb', D: '#8b8fa8', a: '#c9ccdb', G: '#4b4f6b', g: '#7479a0', p: '#b08d95', n: '#3a3648', e: '#191824',
+    // cloak, trim, hair, skin
+    C: '#6cc08b', c: '#3b8f6c', v: '#235a50', y: '#f2c14e', h: '#a8502f', j: '#8a3f28', T: '#e2a882',
+    // trousers, boots, blanket, wood
+    t: '#5b4a5e', u: '#7a667c', b: '#5a3a2a', B: '#85583a', P: '#a8456b', R: '#e08a8f', s: '#8a6142', f: '#f0c98a', w: '#fff6dc',
   };
-  const horse = [
-    [33, 8, 'oo'], [32, 9, 'oLo'], [31, 10, 'oLLWoo'], [29, 11, 'oKLLWWLo'], [28, 12, 'oKkLLWeWLo'], [27, 13, 'oKkLLLLWWWLo'],
-    [26, 14, 'oKkLLWLDLWWWLo'], [25, 15, 'oKkLLWLMDoDLWWLo'], [24, 16, 'oKkLLWLMDo.oDLWWpo'], [23, 17, 'oKkLLWWLMo...oDLppo'],
-    [9, 17, 'oooooo'], [7, 18, 'ooLLWWLLooooooooKkLLWWLLMDo....oDpno'], [6, 19, 'oLLWWWWLLLLLLLLLLLLLWWLLLMDo....oooo'],
-    [5, 20, 'oLLWWWWWLLLLLLLLLLLLWWWLLMMDo'], [5, 21, 'oLLWWWWLLLLLLLLLLLLLLWWLLMMDo'], [5, 22, 'oLLLWWLLLLLLLLLLLLLLLLLLMMMDo'],
-    [5, 23, 'oLLLLLLLLMLLLLLLLLLLLLLLMMMDo'], [5, 24, 'oMLLLLLLMMMLLLLLLLLLLLMMMMDo'], [5, 25, 'oMLLLLLMMDMMMMMMMMMMMLMMMMDo'],
-    [6, 26, 'oMLLLMMDoDDDDDDDDDDMMMMMDo'], [6, 27, 'oMMLMMDo.ooooooooooDMMMDo'], [7, 28, 'oMMMDo............oMMDo'],
+  const body = [
+    [6, 13, 'oooooooooooooo'], [4, 14, 'ooWWWWWWWWWWWWWWoo'], [3, 15, 'oWWWWWLLLLLLLLLLLLLo'], [3, 16, 'oWWLLLLLLLLLLLLLLLLLo'], [3, 17, 'oWLLaLLLLLLLLLLLLLLLo'],
+    [3, 18, 'oLLaLaLLLLLLLLLLLLLMo'], [3, 19, 'oLLLaLLLLLLLLLLLLLMMo'], [3, 20, 'oMLLLMMMMMMMMMMLLLMMo'], [4, 21, 'oMMMMooooooooooMMMo'],
   ];
-  const saddle = [
-    [14, 18, 'occccccccco'], [13, 19, 'oCCccccccCCo'], [13, 20, 'orRrrrrrRrro'], [13, 21, 'orRrrrrrRrro'], [13, 22, 'orRrrrrrRrro'], [14, 23, 'oooooooooo'],
-    [17, 24, 'c'], [17, 25, 'c'], [17, 26, 'B'],
-    // a bedroll behind him, and a lasso on the horn
-    [8, 14, 'ooooo'], [7, 15, 'oRRcRRo'], [7, 16, 'oYRcYRo'], [7, 17, 'oYYBYYo'], [8, 18, 'ooooo'],
-    [24, 16, 'oo'], [24, 17, 'oCo'], [24, 18, 'yoy'], [23, 19, 'y.y.y'], [23, 20, 'y.y.y'], [24, 21, 'yyy'],
+  // Moth's neck and head: up, on the way down, and grazing. bit is where the reins are tied.
+  const heads = [
+    { bit: [25, 11], ear: [24, 5], eye: [25, 8], rows: [
+      [23, 4, 'oo'], [22, 5, 'ooLo'], [20, 6, 'oGGGLLo'], [19, 7, 'oGgGGLLLo'], [18, 8, 'oGgGLLLeLLo'], [18, 9, 'oGgGLLLLLLLo'], [17, 10, 'oGgGGLLLLLLLo'],
+      [17, 11, 'oGgGLLLLMLppo'], [16, 12, 'oGgGGLLLLMoppo'], [16, 13, 'oGgGLLLLLMooo'], [16, 14, 'oGgGLLLLLMo'], [17, 15, 'GgGLLLLLLMo'], [17, 16, 'GGLLLLLLLMo'],
+      [18, 17, 'GLLLLLLMo'], [19, 18, 'LLLLLMo'], [20, 19, 'LLLMo'],
+    ] },
+    { bit: [28, 14], ear: [23, 10], eye: [25, 12], rows: [
+      [23, 9, 'ooo'], [21, 10, 'ooGLoo'], [19, 11, 'ooGgLLLLoo'], [18, 12, 'oGgGLLLeLLLo'], [17, 13, 'oGgGLLLLLLLppo'], [17, 14, 'GgGLLLLLMoLppo'],
+      [18, 15, 'GLLLLLLMooooo'], [18, 16, 'LLLLLLLMo'], [19, 17, 'LLLLLLMo'], [19, 18, 'LLLLLMo'],
+    ] },
+    { bit: [25, 24], ear: [29, 20], eye: [27, 21], rows: [
+      [18, 13, 'oooo'], [18, 14, 'LGGGoo'], [18, 15, 'LLLGgGoo'], [19, 16, 'LLLLGgGo'], [20, 17, 'LLLLGgGo'], [20, 18, 'oMLLLGgGo'], [21, 19, 'oMLLLLGoo'],
+      [22, 20, 'oMLLLLLLo'], [23, 21, 'oLLLeLLo'], [23, 22, 'oLLLLLLo'], [23, 23, 'obbbbLo'], [23, 24, 'oLLLLo'], [23, 25, 'opppo'], [23, 26, 'opppo'], [24, 27, 'ooo'],
+    ] },
   ];
-  const torso = [
-    [14, 10, 'ooyyyyyo'], [13, 11, 'oslyyyYslo'], [12, 12, 'osslsyYslso'], [12, 13, 'osslssyslso'], [12, 14, 'odslssssdso'],
-    [12, 15, 'odsssssYdso'], [12, 16, 'oddssssssdo'], [12, 17, 'oBBBBBByyBo'],
-  ];
-  // The tails of his coat hang down over the saddle and lift when the horse trots.
-  const tails = [
-    [11, 18, 'ossslssdo'], [10, 19, 'osslssssdo'], [9, 20, 'osslsssddo'], [9, 21, 'osslsssdo'], [8, 22, 'osslsssddo'], [8, 23, 'osslssddo'],
-    [8, 24, 'osslssdo'], [8, 25, 'oddddddo'], [9, 26, 'oooooo'],
-  ];
-  const face = [
-    [14, 5, 'ohhSSSSSSo'], [13, 6, 'oNhhTTTeTTo'], [12, 7, 'oNNhTTTTTTUo'], [11, 8, 'oNhohTTNNNNNNo'], [10, 9, 'oNho.oTTTTTNNo'], [10, 10, 'oho...oooooo'],
-  ];
-  const hat = [
-    [16, -5, 'ooooo'], [15, -4, 'oEEEEHo'], [14, -3, 'oEEEEEHHo'], [14, -2, 'oEEEEEHHo'], [14, -1, 'oEEEEHHAo'], [14, 0, 'oEEEEHHAo'], [14, 1, 'oqqqqqqqo'],
-    [8, 2, 'ooooooEEEEEHHooooo'], [7, 3, 'oEEEEEEEEEEEEHHHHHHo'], [8, 4, 'oAAAAAAAAAAAAAAAAo'], [9, 5, 'oooooooooooooooo'],
-    [13, 0, 'Q'], [12, -1, 'QQ'], [11, -2, 'oQQ'], [10, -3, 'oQQo'], [10, -4, 'oQQo'], [10, -5, 'oQo'], [10, -6, 'oo'],
+  const saddle = [[10, 14, 'PPPPPPPP'], [11, 15, 'PRPRPRP'], [11, 16, 'RPRPRPR'], [11, 17, 'PRPRPRP'], [11, 18, 'yyyyyyy']];
+  const torso = [[8, 9, 'ocCCcyco'], [7, 10, 'ocCCccyco'], [6, 11, 'ocCCccccvo'], [6, 12, 'ocCcccccvo'], [5, 13, 'ocCcccccvvo'], [5, 14, 'ocCccccvvvo']];
+  // The back of his cloak lies over the pony and lifts when it trots.
+  const cape = [[4, 15, 'ocCccccvvo'], [3, 16, 'ocCCcccvvo'], [3, 17, 'oyyyyyyyo'], [4, 18, 'ooooooo']];
+  const hood = [
+    [11, 1, 'ooo'], [9, 2, 'ooCCCo'], [8, 3, 'oCCcccoo'], [7, 4, 'oCcccyhho'], [6, 5, 'ovccccyhTo'], [7, 6, 'oovccyTeTo'], [8, 7, 'ovccyTTTo'], [9, 8, 'ovcyjjo'],
   ];
 
   let hoveredAt = -Infinity;
@@ -4447,7 +4443,7 @@ function createFarRider() {
 
   function poseAt(time) {
     const greeting = time - greetedAt;
-    if (greeting < 1.1) return 'tip';
+    if (greeting < 1.1) return 'wave';
     if (greeting < 2.3) return 'pat';
     if (!Number.isFinite(hoveredAt)) return 'idle';
     const hover = (time - hoveredAt) % 5.6;
@@ -4460,6 +4456,14 @@ function createFarRider() {
     return true;
   }
 
+  // Which of the three heads to draw. Left alone, Moth grazes for a while every so often.
+  function headAt(time, pose) {
+    if (travel.trot > 0 || pose !== 'idle' || Number.isFinite(hoveredAt)) return 0;
+    const meal = (time + 12) % 34 - 22;
+    if (meal < 0) return 0;
+    return meal < 0.5 || meal > 11.5 ? 1 : 2;
+  }
+
   function draw(ctx, time, pointer) {
     const hovered = Number.isFinite(pointer.activeAt) && hit(pointer.x, pointer.y);
     if (hovered && !Number.isFinite(hoveredAt)) hoveredAt = time;
@@ -4470,12 +4474,11 @@ function createFarRider() {
     const trot = travel.trot > 0;
     const step = time * 11;
     const bob = trot && Math.sin(step * 2) > 0.2 ? -1 : 0;
-    const nod = pose === 'pat' && patTime > 1.4 && patTime < 2 ? 1 : 0;
 
     ctx.save();
     ctx.translate(originX + Math.round(travel.x), originY);
     if (travel.facing < 0) {
-      ctx.translate(width + 4, 0);
+      ctx.translate(width, 0);
       ctx.scale(-1, 1);
     }
     const { stroke } = guestBrush(ctx);
@@ -4488,97 +4491,115 @@ function createFarRider() {
         for (let i = 0; i < row.length; i++) if (colors[row[i]]) fill(x + i + dx, y + dy, 1, 1, colors[row[i]]);
       }
     };
-    const limb = (points, size, color) => {
-      stroke(points, size + 2, colors.o);
-      stroke(points, size, color);
-    };
 
-    ctx.globalAlpha = 0.5;
-    fill(5, 40, 30, 1, colors.o);
+    ctx.globalAlpha = 0.45;
+    fill(4, 28, 21, 1, colors.o);
     ctx.globalAlpha = 1;
+    ctx.translate(0, bob);
 
     // Two legs at a time, crosswise, when it trots. Standing still it rests one hind hoof.
-    const leg = (hipX, hipY, front, far, phase) => {
-      const swing = trot ? Math.sin(step + phase) * 4 : 0;
-      const lift = trot ? Math.max(0, Math.cos(step + phase)) * 3 : 0;
-      const rest = !trot && !front && far ? 1 : 0;
-      const knee = front ? [hipX + swing * 0.6 + lift * 0.6, hipY + 5 - lift * 0.4] : [hipX - 2 + swing * 0.7, hipY + 5 - lift * 0.4];
-      const foot = [hipX + (front ? 0 : -1) + swing + rest, hipY + 10 - lift];
-      const coat = far ? colors.D : colors.L;
-      const points = [[hipX, hipY], knee, foot].map((point) => point.map(Math.round));
-      stroke([points[0], points[1]], 4, colors.o);
-      stroke([points[1], points[2]], 3, colors.o);
-      stroke([points[0], points[1]], 2, coat);
-      stroke([points[1], points[2]], 1, coat);
-      fill(points[2][0] - 1, points[2][1], 4, 2, colors.o);
-      fill(points[2][0], points[2][1], 2, 1, colors.n);
+    const leg = (hipX, hind, far, phase) => {
+      const swing = trot ? Math.sin(step + phase) * 3 : 0;
+      const lift = trot ? Math.max(0, Math.cos(step + phase)) * 2 : 0;
+      const last = Math.round(27 - bob - lift);
+      const rows = [];
+      for (let y = 20; y <= last; y++) {
+        const down = (y - 20) / (last - 20);
+        const hock = hind ? -Math.sin(down * Math.PI) * 0.9 : lift * Math.sin(down * Math.PI) * 0.6;
+        rows.push([Math.round(hipX + swing * down + hock), y, y < 22 ? 3 : 2]);
+      }
+      for (const [x, y, size] of rows) fill(x - 1, y, size + 2, 1, colors.o);
+      for (const [x, y, size] of rows) {
+        const hoof = y === last;
+        fill(x, y, size, 1, hoof ? colors.n : y > last - 3 ? (far ? colors.M : colors.W) : far ? colors.D : colors.L);
+        if (!far && !hoof && y <= last - 3) fill(x, y, 1, 1, colors.M);
+      }
     };
-    ctx.translate(0, bob);
-    leg(13, 28, false, true, Math.PI);
-    leg(24, 28, true, true, 0);
+    // The crook stands behind the saddle, and its lantern swings a little.
+    const swing = Math.round(Math.sin(time * (trot ? 8 : 1.3)) * (trot ? 1 : 0.6));
+    const flare = patTime < 2.3 ? guestPulse(patTime, 0, 2.3, 0.4) : 0;
+    const glow = Math.max(light.lantern, flare);
+    stroke([[6, 14], [5, 1]], 1, colors.s);
+    stroke([[5, 1], [4, 0], [2, 0], [1, 1]], 1, colors.s);
+    if (glow > 0) {
+      const flicker = 0.9 + Math.sin(time * 5.3) * 0.1;
+      for (const [radius, alpha] of [[8 + flare * 3, 0.07], [5 + flare * 2, 0.13], [3, 0.2]]) {
+        ctx.globalAlpha = alpha * glow * flicker;
+        ctx.fillStyle = '#ffb95e';
+        for (let y = -Math.round(radius); y <= radius; y++) {
+          const half = Math.round(Math.sqrt(radius * radius - y * y));
+          ctx.fillRect(1 + swing - half, 4 + y, half * 2 + 1, 1);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    sprite([[0, 2, 'ooo'], [-1, 3, 'o...o'], [-1, 4, 'o...o'], [-1, 5, 'o...o'], [0, 6, 'ooo']], swing);
+    fill(swing, 3, 3, 3, glow > 0.3 ? '#ffb84d' : '#8fb3bd');
+    fill(1 + swing, 3, 1, 2, glow > 0.3 ? '#fff3c4' : '#d5e8ec');
 
-    // An Arabian carries its tail high.
+    leg(8, true, true, Math.PI);
+    leg(17, false, true, 0);
+
     const flick = (time + 1.8) % 5.7 > 5.1 ? 2 : 0;
-    const flow = trot ? 3 : 0;
-    const wave = Math.sin(time * (trot ? 9 : 1.7));
-    const tail = [[7, 19], [4, 18], [2 - flow, 21], [2 - flow - flick, 27], [1 - flow - flick + wave, 32 - flow]];
+    const flow = trot ? 2 : 0;
+    const wave = Math.sin(time * (trot ? 9 : 1.7)) * 0.8;
+    const tail = [[4, 15], [2, 16], [1 - flow, 19], [1 - flow - flick + wave, 24 - flow]];
     stroke(tail, 4, colors.o);
-    stroke(tail, 2, colors.k);
-    stroke(tail.slice(0, 4).map(([x, y]) => [x - 1, y]), 1, colors.M);
+    stroke(tail, 2, colors.G);
+    stroke(tail.slice(1), 1, colors.g);
 
-    leg(10, 28, false, false, 0);
-    leg(27, 28, true, false, Math.PI);
-    // Its head is its own piece, so that it can nod.
-    const isHead = ([x, y]) => x > 22 && y < 18;
-    sprite(horse.filter((row) => !isHead(row)));
-    sprite(horse.filter(isHead), nod, nod);
-    if ((time + 0.5) % 4.2 > 3.85) fill(32, 8, 1, 1, colors.o);
-    // Bridle and reins.
-    for (const [x, y] of [[33, 10], [33, 11], [32, 12], [36, 14], [37, 15], [37, 16], [38, 14]]) fill(x + nod, y + nod, 1, 1, colors.c);
-    stroke([[37 + nod, 17 + nod], [32, 20], [26, 17]], 1, colors.B);
+    leg(5, true, false, 0);
+    leg(20, false, false, Math.PI);
+    sprite(body);
+    const head = heads[headAt(time, pose)];
+    const nod = pose === 'pat' && patTime > 1.4 && patTime < 2 ? 1 : 0;
+    const munch = head === heads[2] && Math.sin(time * 5) > 0.3 ? 1 : 0;
+    sprite(head.rows.filter(([, y]) => y < 13 || head !== heads[0]), nod, nod);
+    if (head === heads[0]) sprite(head.rows.filter(([, y]) => y > 12));
+    if (munch) fill(head.bit[0] + 1, head.bit[1] + 1, 1, 1, colors.W);
+    if ((time + 0.5) % 4.2 > 3.85) fill(head.eye[0] + nod, head.eye[1] + nod, 1, 1, colors.M);
+    if ((time + 2) % 6.3 > 6) fill(head.ear[0], head.ear[1] + nod, 1, 1, colors.p);
     sprite(saddle);
 
-    const armAt = {
-      tip: [[19, 12], [23, 10], [23, 4]], pat: [[19, 12], [23, 15], [28, 15 + Math.round(Math.sin(time * 13) * 0.6)]],
-      play: [[19, 12], [23, 14], [25, 9 + Math.round(Math.sin(time * 6) * 0.5)]],
-    }[pose] || [[19, 12], [20, 16], [25, 16]];
-    sprite(tails, trot && Math.sin(step) > 0 ? -1 : 0, trot ? -1 : 0);
+    const arm = {
+      wave: [[10, 11], [15, 10], [17 + Math.round(Math.sin(time * 14) * 0.8), 5]], pat: [[10, 11], [15, 12], [20, 13 + Math.round(Math.sin(time * 13) * 0.6)]],
+      play: [[10, 11], [13, 12], [16, 10 + Math.round(Math.sin(time * 6) * 0.5)]],
+    }[pose] || [[10, 11], [11, 13], [15, 13]];
+    const hand = arm[2];
+    const reins = pose === 'idle' || pose === 'pat' ? [15, 13] : [16, 13];
+    // While it grazes the reins lie loose on its neck.
+    stroke([head === heads[2] ? [20, 16] : [head.bit[0] + nod, head.bit[1] + nod], reins], 1, colors.b);
+
+    sprite(cape, trot && Math.sin(step) > 0 ? -1 : 0, trot ? -1 : 0);
     // Leg, boot and stirrup.
-    limb([[17, 19], [22, 21]], 3, colors.t);
-    stroke([[17, 18], [21, 20]], 1, colors.u);
-    limb([[22, 22], [21, 28]], 2, colors.c);
-    fill(21, 23, 1, 4, colors.C);
-    fill(20, 28, 6, 3, colors.o);
-    fill(21, 28, 4, 1, colors.c);
-    fill(19, 28, 1, 1, colors.y);
+    stroke([[11, 15], [14, 17]], 4, colors.o);
+    stroke([[14, 17], [13, 21]], 4, colors.o);
+    stroke([[11, 15], [14, 17]], 2, colors.t);
+    stroke([[11, 15], [14, 16]], 1, colors.u);
+    stroke([[14, 18], [13, 21]], 2, colors.b);
+    fill(13, 22, 4, 1, colors.o);
+    fill(13, 21, 3, 1, colors.B);
 
     const sit = bob && Math.sin(step * 2) > 0.7 ? 1 : 0;
-    sprite(torso, 0, -sit);
-    const tilt = pose === 'tip' ? 1 : 0;
     const rise = -sit;
-    sprite(face, 0, rise);
-    sprite(hat, tilt, rise + tilt);
-    const arm = armAt.map(([x, y]) => [x, y - sit]);
-    limb(arm.slice(0, 2), 2, colors.s);
-    limb(arm.slice(1), 2, colors.s);
-    stroke([arm[0], arm[1]], 1, colors.l);
-    const [handX, handY] = arm[2];
-    fill(handX - 1, handY - 1, 4, 4, colors.o);
-    fill(handX, handY, 2, 2, colors.T);
+    sprite(torso, 0, rise);
+    sprite(hood, 0, rise);
+    const raised = arm.map(([x, y]) => [x, y + rise]);
+    stroke(raised, 3, colors.v);
+    stroke(raised, 1, colors.C);
+    fill(hand[0], hand[1] + rise, 2, 2, colors.T);
 
-    // His harmonica, and the tune that floats away from it when the mouse rests on him.
+    // His flute, and the tune that floats away from it when the mouse rests on him.
     if (pose === 'play') {
-      fill(23, 7 + rise, 5, 4, colors.o);
-      fill(24, 8 + rise, 3, 1, colors.N);
-      fill(24, 9 + rise, 3, 1, colors.h);
+      stroke([[15, 8 + rise], [21, 10 + rise]], 1, colors.f);
       for (let i = 0; i < 3; i++) {
         const age = (time * 0.36 + i / 3) % 1;
-        const x = 29 + age * 17 + Math.sin(age * 7 + i) * 1.5;
-        const y = 5 - age * 13;
+        const x = 21 + age * 12 + Math.sin(age * 7 + i) * 1.5;
+        const y = 5 - age * 11;
         ctx.globalAlpha = Math.min(1, age * 6, (1 - age) * 2.5);
-        fill(x, y, 2, 2, colors.w);
-        fill(x + 1, y - 3, 1, 4, colors.w);
-        if (i % 2) fill(x + 2, y - 3, 1, 2, colors.w);
+        fill(x, y, 2, 1, colors.w);
+        fill(x + 1, y - 2, 1, 2, colors.w);
+        if (i % 2) fill(x + 2, y - 2, 1, 1, colors.w);
       }
     }
     ctx.globalAlpha = 1;
@@ -6695,7 +6716,7 @@ function clickDoor() {
   if (!guestMoving()) Object.assign(guestRotation, { since: -Infinity, asked: true });
 }
 
-// The rider tips his hat, and he waves back, unless he is busy or asleep.
+// The rider waves, and he waves back, unless he is busy or asleep.
 function waveBack() {
   if (guestMoving() || guest.throwing || guest.action || guestWatchingStar() || cloudShowing() || guestPoses[guestRotation.index] === 'nap') return;
   Object.assign(guest, { action: 'wave', actionStarted: time });
@@ -6743,7 +6764,7 @@ function updateGuest(delta) {
   const pose = guestPoses[guestRotation.index];
   const [faceX, faceY] = pose === 'stand' ? [321, 188] : pose === 'boat' ? [boat.x, boat.y - 25] : [317, 199];
   const nearby = !['stars', 'telescope', 'painting', 'nap'].includes(pose) && Number.isFinite(pointer.activeAt) && Math.hypot(x - faceX, y - faceY) < 53;
-  const guestHere = cowboyAt()?.sit === 1 && Math.sin(time * 0.4) > -0.1;
+  const guestHere = rowanAt()?.sit === 1 && Math.sin(time * 0.4) > -0.1;
   const look = nearby ? clamp((x - faceX) / 14, -1, 1) : guestHere ? 1 : music.playing && pose === 'guitar' ? Math.sin(time * 2.6) * 0.8 : 0;
   guest.look = mix(guest.look, look, 1 - Math.exp(-delta * 9));
 
@@ -7234,8 +7255,8 @@ function drawHomeShadow() {
 
 // ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
 // Every time below is in seconds since he set off, or since he got up to leave.
-const cowboyDoor = [366, 198];
-const cowboySeat = [344, 208];
+const rowanDoor = [366, 198];
+const rowanSeat = [344, 208];
 
 function visitAge() {
   return riderVisit.started === null ? -1 : time - riderVisit.started;
@@ -7277,7 +7298,7 @@ function updateRiderVisit() {
 }
 
 // Where he is between the door and the fire. sit goes from 0 to 1 as he sits down.
-function cowboyAt() {
+function rowanAt() {
   const age = visitAge();
   if (age < 10.4) return null;
   const since = riderVisit.leaving === null ? -1 : time - riderVisit.leaving;
@@ -7285,7 +7306,7 @@ function cowboyAt() {
   if (since > 5) return null;
   const sit = since < 0 ? guestEase(guestPhase(age, 14.6, 15.4)) : 1 - guestEase(guestPhase(since, 0.1, 0.9));
   return {
-    x: mix(cowboyDoor[0], cowboySeat[0], walked), y: mix(cowboyDoor[1], cowboySeat[1], walked),
+    x: mix(rowanDoor[0], rowanSeat[0], walked), y: mix(rowanDoor[1], rowanSeat[1], walked),
     sit, walking: walked > 0 && walked < 1, facing: since > 0.9 ? 1 : -1,
   };
 }
@@ -7322,31 +7343,30 @@ function drawOpenDoor() {
   ctx.globalAlpha = 1;
 }
 
-const cowboyColors = {
-  o: '#241c2b', E: '#f4e8cd', H: '#d2bd97', A: '#a58e6c', q: '#2c8c88', Q: '#f2745a', N: '#e6e8ef', h: '#a9adbd',
-  s: '#a66c53', T: '#cf9470', U: '#ecb993', n: '#b87a5c', e: '#1a1620', R: '#b23448', L: '#dc6470', D: '#7c2238', y: '#ffd257', Y: '#c8912f',
-  w: '#e9dcc4', W: '#c4b294', J: '#333852', j: '#4f5676', B: '#47291b', c: '#6e4327',
+const rowanColors = {
+  o: '#241f30', C: '#6cc08b', c: '#3b8f6c', v: '#235a50', y: '#f2c14e', h: '#a8502f', j: '#8a3f28', T: '#e2a882', n: '#c98766', S: '#b5654f', e: '#1a1620',
+  w: '#e9dcc4', u: '#6b5870', J: '#453848', B: '#5a3a2a',
 };
-const cowboyHat = [
-  '..QQ................', '.oQQooooooooo.......', '..oQoEEEEEEHHo......', '...QoEEEEEEHHHo.....', '...QoEEEEEHHHAo.....', '....oqqqqqqqqqo.....',
-  '.ooooEEEEEEEHHooooo.', 'oEEEEEEEEEEEEHHHHHHo', '.ooAAAAAAAAAAAAAAoo.',
+const rowanHood = [
+  '.........oo.........', '.......ooCCoo.......', '......oCCCcccoo.....', '.....oCCCcccccvo....', '....oCCCcccccccvo...', '...oCCcyyyyyyycvo...',
+  '..oCCcyhhhhhhhycvo..', '..oCcyhhhhhhhhycvo..', '..oCcyhhThhTThycvo..',
 ];
-const cowboyFace = [
-  '...ohssssssssssho...', '...ohTTTTTTTTTTho...', '...ohTeTTTTTeTTho...', '...ohTeTTnTTeTTho...', '...ohTNNNNNNNTTho...',
-  '...oNNNnssnNNNTho...', '....oNTTTTTTNNoo....', '.....ooTTTTToo......',
+const rowanFace = [
+  '..oCcyhTTTTTThycvo..', '..oCcyTTTTTTTTycvo..', '..oCcyTeTTTTeTycvo..', '..oCcyTeTnnTeTycvo..', '..oCcyjTTnnTTjycvo..', '...ocyjjjjjjjjyvo...',
+  '....ocyjjSSjjyvo....', '.....ooyjjjjyoo.....',
 ];
-const cowboyBody = [
-  '...ooyyyyyyyyyoo....', '..oRRRyyYyyYyRRRo...', '..oRLRRwyYywRRLRo...', '.oRLRRDwyYwwDRRLRo..', '.oRLRoDwwWwwDoRLRo..',
-  '.oRLRoDwwWwwDoRLRo..', '.oRRRoDwwWwwDoRRRo..', '.oTTooDByyBBDooTTo..', '..oo.oDDooDDo.oo....',
+const rowanBody = [
+  '...ooCccyBBycccoo...', '..oCCccccyyccccvvo..', '..oCccccwwwwccccvo..', '.oCCcccwwwwwwcccvvo.', '.oCccocwwwwwwcoccvo.', '.oCccocwwwwwwcoccvo.',
+  '.oCccocwwwwwwcoccvo.', '.oTTocBByyyyBBcoTTo.', '..ooocccoooocccooo..',
 ];
-const cowboyLegs = {
-  stand: ['....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJjJooJjJo......', '....oJJJooJJJo......', '...oBccoBcco........', '..oBBBBoBBBBo.......', '..ooooooooooo.......'],
-  step: ['....oJjJoJjJo.......', '....oJjJoJjJo.......', '...oJjJo.oJjJo......', '...oJjJo.oJjJo......', '..oJjJo...oJjJo.....', '..oJJJo...oJJJo.....', '.oBcco....oBcco.....', 'oBBBBo...oBBBBo.....', 'oooooo...oooooo.....'],
-  sit: ['..ojjjjjojjjjjo.....', '..oJjjJJoJJjjJo.....', '..oJJJJJoJJJJJo.....', '...oJjJo.oJjJo......', '...oJJJo.oJJJo......', '...oBcco.oBcco......', '..oBBBBo.oBBBBo.....', '..oooooo.oooooo.....'],
+const rowanLegs = {
+  stand: ['....oJuJooJuJo......', '....oJuJooJuJo......', '....oJuJooJuJo......', '....oJuJooJuJo......', '....oJuJooJuJo......', '....oJJJooJJJo......', '...oBBBoBBBo........', '..oBBBBoBBBBo.......', '..ooooooooooo.......'],
+  step: ['....oJuJoJuJo.......', '....oJuJoJuJo.......', '...oJuJo.oJuJo......', '...oJuJo.oJuJo......', '..oJuJo...oJuJo.....', '..oJJJo...oJJJo.....', '.oBBBo....oBBBo.....', 'oBBBBo...oBBBBo.....', 'oooooo...oooooo.....'],
+  sit: ['..ouuuuuouuuuuo.....', '..oJuuJJoJJuuJo.....', '..oJJJJJoJJJJJo.....', '...oJuJo.oJuJo......', '...oJJJo.oJJJo......', '...oBBBo.oBBBo......', '..oBBBBo.oBBBBo.....', '..oooooo.oooooo.....'],
 };
 
-function drawCowboy() {
-  const place = cowboyAt();
+function drawRowan() {
+  const place = rowanAt();
   if (!place) return;
   const { x, y, sit, walking, facing } = place;
   const { rect } = guestBrush(ctx);
@@ -7354,25 +7374,31 @@ function drawCowboy() {
   const bob = walking && Math.sin(time * 9) > 0 ? -1 : 0;
   const laugh = sit === 1 && (time * 0.11) % 1 > 0.82 ? Math.round(Math.abs(Math.sin(time * 15)) * 0.8) : 0;
   const top = Math.round(y - 34 + sit * 12) + bob;
-  const tip = time - riderVisit.tipped < 1.2;
+  const waving = time - riderVisit.tipped < 1.2;
   ctx.save();
   ctx.translate(guestOffset.x, guestOffset.y);
   const mirrored = facing > 0;
-  drawPicture(cowboyLegs[sit > 0.5 ? 'sit' : walking && Math.sin(time * 9) > 0 ? 'step' : 'stand'], cowboyColors, left, top + 25 - bob, mirrored);
-  drawPicture(cowboyBody, cowboyColors, left, top + 16 + laugh, mirrored);
-  drawPicture(cowboyFace, cowboyColors, left, top + 8 + laugh, mirrored);
+  drawPicture(rowanLegs[sit > 0.5 ? 'sit' : walking && Math.sin(time * 9) > 0 ? 'step' : 'stand'], rowanColors, left, top + 25 - bob, mirrored);
+  drawPicture(rowanBody, rowanColors, left, top + 16 + laugh, mirrored);
+  drawPicture(rowanFace, rowanColors, left, top + 8 + laugh, mirrored);
   if (time % 5.1 < 0.14) {
-    rect(left + 6, top + 10 + laugh, 1, 1, cowboyColors.T);
-    rect(left + 12, top + 10 + laugh, 1, 1, cowboyColors.T);
+    rect(left + 7, top + 10 + laugh, 1, 1, rowanColors.T);
+    rect(left + 12, top + 10 + laugh, 1, 1, rowanColors.T);
   }
-  drawPicture(cowboyHat, cowboyColors, left - (tip ? 2 : 0), top - 1 + (tip ? 2 : 0) + laugh, mirrored);
+  drawPicture(rowanHood, rowanColors, left, top - 1 + laugh, mirrored);
   if (sit === 1) {
     // A tin mug, with a sip now and then.
     const sip = guestPulse((time * 0.1 + 0.35) % 1 * 10, 0, 2.2, 0.5);
-    const cup = tip ? [left + 1, top + 5] : [Math.round(mix(left + 5, left + 4, sip)), Math.round(mix(top + 21, top + 13, sip))];
-    rect(cup[0] - 1, cup[1] + 3, 3, 3, cowboyColors.o);
-    if (!tip) {
-      rect(cup[0] - 1, cup[1] - 1, 6, 6, cowboyColors.o);
+    const cup = waving ? [left - 4 + Math.round(Math.sin(time * 14)), top + 9] : [Math.round(mix(left + 5, left + 4, sip)), Math.round(mix(top + 21, top + 13, sip))];
+    rect(cup[0] - 1, cup[1] + 3, 3, 3, rowanColors.o);
+    if (waving) {
+      const { stroke } = guestBrush(ctx);
+      const arm = [[left + 4, top + 19], [left - 1, top + 19], [cup[0] + 2, cup[1] + 6]];
+      stroke(arm, 5, rowanColors.o);
+      stroke(arm, 3, rowanColors.c);
+      rect(cup[0], cup[1] + 1, 5, 5, rowanColors.o);
+    } else {
+      rect(cup[0] - 1, cup[1] - 1, 6, 6, rowanColors.o);
       rect(cup[0], cup[1], 4, 4, '#9aa5b4');
       rect(cup[0], cup[1], 4, 1, '#4a2f23');
       rect(cup[0], cup[1] + 1, 1, 3, '#c5d0da');
@@ -7383,14 +7409,14 @@ function drawCowboy() {
       }
       ctx.globalAlpha = 1;
     }
-    rect(cup[0] + 1, cup[1] + 2, 3, 3, cowboyColors.T);
-    rect(cup[0] + 1, cup[1] + 5, 3, 1, cowboyColors.o);
+    rect(cup[0] + 1, cup[1] + 2, 3, 3, rowanColors.T);
+    rect(cup[0] + 1, cup[1] + 5, 3, 1, rowanColors.o);
   }
   ctx.restore();
 }
 
-function overCowboy(x, y) {
-  const place = cowboyAt();
+function overRowan(x, y) {
+  const place = rowanAt();
   if (!place || place.sit < 1) return false;
   return Math.abs(x - guestOffset.x - place.x) <= 9 && y - guestOffset.y >= place.y - 24 && y - guestOffset.y <= place.y + 12;
 }
@@ -7600,7 +7626,7 @@ function paint(delta) {
   inThisLight(drawOwl);
   inThisLight(() => drawCat(false), 0.35);
   if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
-  inThisLight(drawCowboy);
+  inThisLight(drawRowan);
   inThisLight(drawGuest);
   drawSnowyBeanie();
   if (umbrella.open > 0) inThisLight(drawUmbrellaCanopy);
@@ -7655,7 +7681,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overCowboy(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -7682,7 +7708,7 @@ canvas.addEventListener('pointerdown', (event) => {
     clickFestive();
   } else if (overGuest(x, y)) {
     clickGuest();
-  } else if (overCowboy(x, y)) {
+  } else if (overRowan(x, y)) {
     riderVisit.tipped = time;
     waveBack();
   } else if (overMooredBoat(x, y)) {
