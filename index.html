@@ -6713,7 +6713,7 @@ function clickDoor() {
     return;
   }
   if (study.stage === 'focus') return; // no distractions
-  if (!guestMoving()) Object.assign(guestRotation, { since: -Infinity, asked: true });
+  if (!guestMoving()) guestRotation.asked = true;
 }
 
 // The rider waves, and he waves back, unless he is busy or asleep.
@@ -6787,7 +6787,7 @@ function updateGuest(delta) {
   const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
   const company = riderVisit.started !== null;
   if (pose === 'boat' && !guestRotation.wish && !boatWeather()) guestRotation.wish = 'mug';
-  if (free && !company && (guestRotation.wish || time - guestRotation.since > settings.poseMinutes * 60)) {
+  if (free && !company && (guestRotation.wish || guestRotation.asked || time - guestRotation.since > settings.poseMinutes * 60)) {
     startGuestMove();
   } else if (free && pose === 'painting' && time - easel.startedAt > easelSeconds + 14) {
     Object.assign(guest, { action: 'paint', actionStarted: time });
