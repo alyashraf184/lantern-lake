@@ -30,7 +30,37 @@ The house goes dark around one in the morning. The moon has its real shape for t
 
 Each season takes over a few pixels at a time during its first three weeks. The months are those of the northern half of the world; you can also choose a season yourself.
 
-![Fireworks, a thunderstorm, a rainbow and a night out in the boat](docs/sky.png)
+![New Year fireworks, a thunderstorm, a rainbow and the northern lights](docs/sky.png)
+
+## The sky
+
+The black hole is drawn the way a real one would look, like the one in *Interstellar*. When the page opens, it follows rays of light around the hole and works out where each one ends up. That is why you can see the back of the glowing disk above and below the shadow, and why the stars behind it are pushed aside.
+
+Rest the mouse on something in the sky to read its name. At night the observatory on the mountain points its beam at it. Then click it:
+
+| Click | What happens |
+| --- | --- |
+| Black hole | A star is pulled into a ribbon and falls in. The flash sends a wave through the whole scene: the moon bends, the mountains sway, the lake ripples and the giant wakes up |
+| Saturn | A wormhole opens. A small round ship comes through, swings around the black hole and flies home |
+| Blue planet | Somebody down there answers with a lantern, in Morse code: HI |
+| Galaxy | One of its stars explodes |
+| Comet | It breaks into pieces |
+| Moon | The shadow of the earth turns it copper red, and day and night swap |
+| Sun, at dawn or sunset | The moon slides in front of it: a total eclipse, with the lanterns coming on |
+| Constellation | Its lines and its name appear. Orion, Leo, Cygnus and Pegasus take turns with the seasons, and the Plough is always there |
+
+A shooting star that passes too close to the black hole is bent, or swallowed.
+
+![A star falls into the black hole, the giant wakes up, visitors come through the wormhole, and an eclipse](docs/secrets.png)
+
+## The mountains
+
+- **The observatory** near the summit. Click it for a tour of the sky.
+- **The lantern path** below it, lit one lantern at a time in the evening. Sometimes somebody walks up with a light.
+- **The train** crosses the stone bridge every few minutes, and its windows shine on the lake. Click it and it whistles.
+- **The waterfall** on the left. Click it for a small rainbow.
+- **The sleeping giant.** The smaller mountain is not only a mountain. It opens its eyes now and then, or when you click it, and it watches your mouse.
+- **The weather up there:** wind blows snow off the summit, and mist lies in the valleys in the morning.
 
 ## What happens on the dock
 
@@ -54,7 +84,7 @@ He changes pose every two and a half minutes, and walks, sits down and puts thin
 | Laptop | he types fast until it finally works |
 | Napping | he wakes with a start, then nods off again |
 
-Other things to click: the **moon** (day or night), the **cabin door** (next pose), the **lantern** (study timer), the **cat**, the **boat** (he takes it out), the **tree**, the **rider** on the far shore, the animals, the lake and the sky.
+Other things to click: everything in [the sky](#the-sky) and on [the mountains](#the-mountains), the **cabin door** (next pose), the **lantern** (study timer), the **cat**, the **boat** (he takes it out), the **tree**, the **rider** on the far shore, the animals and the lake.
 
 **The cat** follows your mouse with its eyes, and pounces if you wiggle the mouse close to it. Left alone, it hunts fireflies and butterflies, bats at the fishing line and leaves paw prints in the snow.
 

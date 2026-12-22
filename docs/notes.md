@@ -27,3 +27,11 @@ Small facts about the lake.
 - Deer come to drink on the far shore.
 - An owl sits on the roof at night.
 - Ducks cross the lake by day.
+- The black hole is worked out once, when the page opens, by following rays of light around it.
+- Clicking the black hole feeds it a star.
+- Clicking Saturn opens a wormhole.
+- Clicking the sun at dawn or sunset starts an eclipse.
+- The constellation on the left changes with the season.
+- The observatory points at whatever the mouse rests on at night.
+- A train crosses the stone bridge every few minutes.
+- The smaller mountain is a sleeping giant.

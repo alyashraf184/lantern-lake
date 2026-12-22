@@ -13,7 +13,218 @@
 <body>
   <canvas id="scene" width="352" height="198" role="img" aria-label="Pixel-art lake beneath an orbiting space station and black hole, with a person on the cabin dock and a mounted rider on the far shore"></canvas>
   <script>
-function drawMountains(ctx) {
+// A fixed random number for a point on a grid, a smooth version for the places in between, and a pattern of 16 small
+// steps that lets a few colours pass for many, as old pixel games did.
+function gridNoise(x, y) {
+  let value = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  value = Math.imul(value ^ (value >>> 13), 1274126177);
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967296;
+}
+
+function smoothNoise(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const tx = fx * fx * (3 - 2 * fx);
+  const ty = fy * fy * (3 - 2 * fy);
+  return mix(mix(gridNoise(ix, iy), gridNoise(ix + 1, iy), tx), mix(gridNoise(ix, iy + 1), gridNoise(ix + 1, iy + 1), tx), ty);
+}
+
+const ditherSteps = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((step) => (step + 0.5) / 16);
+function dither(x, y) {
+  return ditherSteps[(y & 3) * 4 + (x & 3)];
+}
+
+// ---- The mountains are a small model in three dimensions. Every range is a set of ridge lines, written as
+// [across, how far back, height], and the ground falls away on both sides of them. Rain then runs down the slopes and
+// carves the gullies. Each time of day lights the same rock from its own side, so the shadows are real shadows.
+const mountainRanges = [
+  { steep: 2.28, ridges: [
+    [[60, 58, 30], [88, 52, 44], [98, 50, 53], [107, 50, 58], [115, 52, 64], [121, 54, 70], [127, 56, 77], [132, 57, 74], [138, 58, 68], [147, 60, 60], [153, 61, 62], [160, 64, 53], [172, 69, 43], [186, 75, 33], [200, 80, 24], [214, 85, 15], [236, 92, 5]],
+    [[127, 56, 77], [133, 42, 50], [140, 28, 30], [152, 8, 6]], [[107, 50, 57], [106, 36, 36], [100, 18, 16], [92, 2, 4]],
+    [[121, 54, 70], [119, 36, 42], [116, 18, 20], [120, 2, 6]], [[153, 61, 62], [162, 44, 38], [174, 26, 18], [186, 8, 3]],
+    [[172, 69, 43], [184, 50, 25], [198, 30, 8]], [[200, 80, 24], [210, 60, 12], [222, 38, 3]],
+  ] },
+  { steep: 2.1, ridges: [
+    [[172, 112, 8], [190, 113, 19], [203, 115, 28], [214, 117, 38], [224, 119, 48], [231, 120, 56], [237, 120, 52], [244, 121, 44], [250, 121, 46], [258, 122, 38], [270, 124, 31], [284, 126, 26], [304, 130, 22], [330, 128, 30], [352, 126, 24], [384, 128, 18], [428, 126, 32], [446, 126, 28], [474, 128, 18]],
+    [[231, 120, 56], [238, 104, 34], [248, 86, 12], [254, 74, 1]], [[224, 119, 48], [218, 102, 25], [210, 84, 6]], [[250, 121, 46], [260, 104, 22], [272, 84, 4]],
+  ] },
+];
+// sun is where the light comes from (right, up, towards us). haze is the colour of the air in between.
+const mountainLooks = {
+  night: {
+    sun: [0.66, 0.44, 0.52], shade: 0.06, haze: '#3b3163', distant: ['#2c2852', '#3a3160', '#4a3a6c'],
+    rock: ['#171d3a', '#1f2644', '#272e4f', '#30365a', '#3c4168', '#4b4e77', '#5d5c87'], snow: ['#2f365f', '#434977', '#5d6192', '#8082b2', '#abadd6'],
+  },
+  dawn: {
+    sun: [0.8, 0.36, 0.5], shade: 0.2, haze: '#e2a9b0', distant: ['#b795b8', '#d3a6b6', '#f0bdb6'],
+    rock: ['#4c4d80', '#625f92', '#7f719f', '#a285ab', '#cb9aa8', '#f4b9a8'], snow: ['#8580b2', '#ab97bf', '#d9b0c2', '#ffd0c4', '#fff0e0'],
+  },
+  day: {
+    sun: [-0.6, 0.6, 0.55], shade: 0.2, haze: '#b4d6de', distant: ['#93bccf', '#a8ccd8', '#c4dfe4'],
+    rock: ['#3d5f84', '#4c7194', '#6186a5', '#7d9eb7', '#9cb7c7', '#bccfd8'], snow: ['#8db0cd', '#b4cfe2', '#d6e7f0', '#f2f9fb', '#ffffff'],
+  },
+  sunset: {
+    sun: [0.86, 0.3, 0.45], shade: 0.16, haze: '#c06a70', distant: ['#8a4c78', '#ab5a76', '#d9786f'],
+    rock: ['#372c58', '#483863', '#63446e', '#8e5576', '#c36c6e', '#f89c68'], snow: ['#644d80', '#8c5d88', '#c87484', '#ffa47a', '#ffdca4'],
+  },
+};
+
+function sculptMountains() {
+  const left = 92;
+  const wide = 372;
+  const deep = 150;
+  const height = new Float32Array(wide * deep);
+  for (let z = 0; z < deep; z++) {
+    for (let column = 0; column < wide; column++) {
+      const x = left + column;
+      const bendX = (smoothNoise(x / 13 + 9, z / 13 + 4) - 0.5) * 13 + (smoothNoise(x / 5 + 3, z / 5 + 40) - 0.5) * 5;
+      const bendZ = (smoothNoise(x / 13 + 70, z / 13 + 22) - 0.5) * 13 + (smoothNoise(x / 5 + 33, z / 5 + 60) - 0.5) * 5;
+      let best = 0;
+      for (const { steep, ridges } of mountainRanges) {
+        for (const ridge of ridges) {
+          for (let i = 1; i < ridge.length; i++) {
+            const [ax, az, from] = ridge[i - 1];
+            const [bx, bz, to] = ridge[i];
+            const reach = Math.max(from, to) / steep * 1.6 + 12;
+            if (x < Math.min(ax, bx) - reach || x > Math.max(ax, bx) + reach) continue;
+            const [dx, dz] = [bx - ax, bz - az];
+            const nearest = (px, pz) => {
+              const along = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz), 0, 1);
+              return [along, Math.hypot(px - ax - dx * along, pz - az - dz * along)];
+            };
+            // The slopes are bent and folded, but the ridge itself stays where it was drawn.
+            const loose = clamp(nearest(x, z)[1] / 9, 0, 1);
+            const [along, away] = nearest(x + bendX * loose, z + bendZ * loose);
+            best = Math.max(best, mix(from, to, along) - steep * away ** 0.86);
+          }
+        }
+      }
+      const rough = (1 - Math.abs(smoothNoise(x / 11 + 5, z / 11 + 8) * 2 - 1)) * 5 + (1 - Math.abs(smoothNoise(x / 5 + 15, z / 5 + 18) * 2 - 1)) * 1.6;
+      height[z * wide + column] = best + rough * clamp(best / 16, 0, 1);
+    }
+  }
+
+  // Raindrops: each one runs downhill, picks up earth where it is fast and drops it where it slows down.
+  const rain = seededRandom(99);
+  for (let drop = 0; drop < 15000; drop++) {
+    let [x, z] = [rain() * (wide - 3) + 1, rain() * (deep - 3) + 1];
+    let [dx, dz, speed, water, earth] = [0, 0, 1, 1, 0];
+    for (let step = 0; step < 46; step++) {
+      const at = (z | 0) * wide + (x | 0);
+      const [u, v] = [x % 1, z % 1];
+      const [a, b, c, d] = [height[at], height[at + 1], height[at + wide], height[at + wide + 1]];
+      const before = mix(mix(a, b, u), mix(c, d, u), v);
+      dx = dx * 0.08 - mix(b - a, d - c, v) * 0.92;
+      dz = dz * 0.08 - mix(c - a, d - b, u) * 0.92;
+      const length = Math.hypot(dx, dz);
+      if (length < 1e-6) break;
+      x += dx /= length;
+      z += dz /= length;
+      if (x < 1 || z < 1 || x >= wide - 2 || z >= deep - 2) break;
+      const next = (z | 0) * wide + (x | 0);
+      const fall = mix(mix(height[next], height[next + 1], x % 1), mix(height[next + wide], height[next + wide + 1], x % 1), z % 1) - before;
+      const room = Math.max(-fall, 0.01) * speed * water * 7;
+      const change = fall > 0 ? Math.min(fall, earth) : earth > room ? (earth - room) * 0.25 : -Math.min((room - earth) * 0.28, -fall);
+      earth -= change;
+      height[at] += change * (1 - u) * (1 - v);
+      height[at + 1] += change * u * (1 - v);
+      height[at + wide] += change * (1 - u) * v;
+      height[at + wide + 1] += change * u * v;
+      speed = Math.sqrt(Math.max(0, speed * speed - fall * 3));
+      water *= 0.97;
+    }
+  }
+
+  // A slightly smoothed copy, which gives calm rock faces when it is lit.
+  const soft = new Float32Array(height.length);
+  for (let z = 0; z < deep; z++) {
+    for (let x = 0; x < wide; x++) {
+      let [sum, count] = [0, 0];
+      for (let row = -1; row <= 1; row++) {
+        for (let side = -1; side <= 1; side++) {
+          if (x + side < 0 || x + side >= wide || z + row < 0 || z + row >= deep) continue;
+          const weight = (2 - Math.abs(row)) * (2 - Math.abs(side));
+          sum += height[(z + row) * wide + x + side] * weight;
+          count += weight;
+        }
+      }
+      soft[z * wide + x] = sum / count;
+    }
+  }
+  const read = (field, x, z) => {
+    x = clamp(x, 0, wide - 1.01);
+    z = clamp(z, 0, deep - 1.01);
+    const at = (z | 0) * wide + (x | 0);
+    return mix(mix(field[at], field[at + 1], x % 1), mix(field[at + wide], field[at + wide + 1], x % 1), z % 1);
+  };
+
+  // Which spot of the model every pixel of the picture shows: how far back it is, or -1 for sky.
+  const seen = new Float32Array(wide * WATERLINE).fill(-1);
+  for (let x = 0; x < wide; x++) {
+    let top = WATERLINE;
+    for (let z = 0; z < deep - 1.1; z += 0.25) {
+      const up = read(height, x, z);
+      if (up < 0.5) continue;
+      const row = Math.ceil(WATERLINE - up - z * 0.11 - 0.5);
+      while (top > row) seen[--top * wide + x] = z;
+    }
+  }
+
+  const distantTop = (x) => 141 - (1 - Math.abs(smoothNoise(x / 31 + 2, 5) * 2 - 1)) * 15 - (1 - Math.abs(smoothNoise(x / 9 + 7, 9) * 2 - 1)) * 5;
+
+  function paint(phase) {
+    const { sun, shade, ...colors } = mountainLooks[phase];
+    const [rock, snow, distant] = [colors.rock, colors.snow, colors.distant].map((list) => list.map(hexToRgb));
+    const haze = hexToRgb(colors.haze);
+    const [lx, ly, lz] = sun.map((value) => value / Math.hypot(...sun));
+    return layer((painter) => {
+      const image = painter.createImageData(WIDTH, WATERLINE);
+      for (let y = VIEW.top; y < WATERLINE; y++) {
+        for (let x = 0; x < wide; x++) {
+          const z = seen[y * wide + x];
+          const at = (y * WIDTH + x + left) * 4;
+          if (z < 0) {
+            // Another range, so far away that only the air shows its shape.
+            const below = y - distantTop(x + left);
+            if (below < 0) continue;
+            const face = smoothNoise((x + below * 0.7) / 6 + 40, (x - below) / 11 + 20) + (distantTop(x + left + 2) - distantTop(x + left - 2)) * 0.12 * Math.sign(lx);
+            const tone = clamp(Math.floor(face * 2.6 - below * 0.02 + dither(x, y) * 0.6), 0, 2);
+            image.data.set([...distant[tone].map((value, i) => mix(value, haze[i], clamp(below / 60, 0, 0.6))), 255], at);
+            continue;
+          }
+          const slopeX = (read(soft, x + 1, z) - read(soft, x - 1, z)) / 2;
+          const slopeZ = (read(soft, x, z + 1) - read(soft, x, z - 1)) / 2;
+          const length = Math.hypot(slopeX, 1, slopeZ);
+          let shine = Math.max(0, (-slopeX * lx + ly + slopeZ * lz) / length);
+          const up = read(height, x, z);
+          // Look from here towards the light: if a ridge is in the way, this spot is in its shadow.
+          for (let step = 1.5; step < 56; step += 1.5) {
+            const [px, pz] = [x + lx * step, z - lz * 0.35 * step];
+            if (px < 0 || pz < 0 || px >= wide - 1 || pz >= deep - 1) break;
+            if (read(height, px, pz) > up + ly * step + 1) {
+              shine *= 0.35;
+              break;
+            }
+          }
+          const far = z > 90;
+          const cold = up + (smoothNoise(x / 8, z / 8) - 0.5) * 14 + (smoothNoise(x / 3, z / 3) - 0.5) * 5 - (far ? 38 : 50);
+          const palette = cold > 0 && 1 / length > 0.5 - clamp(cold / 22, 0, 1) * 0.3 ? snow : rock;
+          const last = palette.length - 1;
+          const tone = clamp(Math.floor(clamp(shade + shine * (1 - shade) * 1.2, 0, 1) * last + dither(x, y) * 0.45 + 0.28), 0, last);
+          const air = clamp(clamp((z - 30) / 150, 0, 0.62) * (far ? 0.9 : 0.4) + clamp((y - 140) / 60, 0, 0.5) * 0.6, 0, 0.7);
+          image.data.set([...palette[tone].map((value, i) => mix(value, haze[i], air)), 255], at);
+        }
+      }
+      painter.putImageData(image, 0, 0);
+    });
+  }
+  return Object.fromEntries(phases.map((phase) => [phase, paint(phase)]));
+}
+
+// The wooded foot of the mountains, along the far shore.
+function drawFarShore(ctx) {
   function polygon(color, points) {
     ctx.fillStyle = color;
     const ys = points.filter((_, i) => i % 2 === 1);
@@ -38,119 +249,6 @@ function drawMountains(ctx) {
       }
     }
   }
-
-  const far = '#393f60';
-  const farLight = '#494a6b';
-  const farShade = '#323a59';
-  const face = '#2b3353';
-  const shade = '#252e4b';
-  const slate = '#353b5d';
-  const ridge = '#44486d';
-  const highRidge = '#53557e';
-  const snow = '#655f87';
-
-  // The far range recedes behind the cabin and the low gap at the center of the lake.
-  polygon(far, [
-    143, 151, 167, 140, 180, 139, 192, 132, 203, 131, 211, 123, 218, 120,
-    225, 111, 230, 109, 237, 102, 241, 104, 245, 111, 255, 115, 260, 121,
-    269, 122, 281, 130, 290, 130, 307, 138, 321, 135, 337, 126, 343, 126,
-    349, 120, 355, 122, 362, 129, 369, 129, 381, 138, 395, 134, 402, 135,
-    421, 129, 427, 123, 434, 123, 440, 119, 451, 130, 458, 129, 470, 136,
-    480, 136, 480, 166, 143, 166,
-  ]);
-  polygon(farLight, [
-    202, 131, 211, 123, 218, 120, 225, 111, 230, 109, 237, 102, 241, 104,
-    237, 108, 240, 111, 232, 119, 234, 121, 224, 127, 228, 129, 218, 134,
-    216, 140, 196, 147, 201, 139, 195, 138,
-  ]);
-  polygon('#575476', [237, 103, 240, 104, 232, 113, 227, 113, 222, 118, 219, 120, 225, 112, 230, 110]);
-  polygon(farShade, [
-    243, 116, 250, 117, 254, 122, 260, 124, 262, 129, 275, 136, 280, 134,
-    296, 139, 303, 145, 322, 146, 331, 151, 353, 155, 393, 154, 419, 159,
-    419, 166, 259, 166, 242, 149, 249, 142, 236, 130,
-  ]);
-  polygon(farLight, [322, 136, 337, 127, 343, 127, 349, 120, 354, 122, 350, 123, 345, 132, 335, 134, 332, 140, 315, 144]);
-  polygon(farLight, [412, 133, 426, 128, 429, 124, 436, 123, 440, 120, 442, 122, 439, 129, 434, 128, 430, 134, 417, 136]);
-  polygon(farShade, [443, 124, 452, 133, 458, 132, 465, 136, 475, 137, 480, 141, 480, 153, 457, 149, 446, 141, 452, 139, 445, 134]);
-
-  // The taller ridge is cut from distinct faces so the silhouette stays readable at a glance.
-  polygon(face, [
-    0, 128, 13, 124, 18, 124, 27, 116, 32, 116, 40, 107, 45, 107, 52, 99,
-    57, 101, 63, 109, 67, 110, 73, 117, 83, 121, 90, 116, 95, 110, 100, 108,
-    105, 101, 112, 98, 117, 98, 125, 92, 130, 92, 136, 87, 141, 89, 146, 95,
-    150, 92, 155, 93, 160, 98, 165, 100, 173, 109, 179, 110, 186, 117, 189, 121,
-    199, 126, 204, 125, 211, 131, 216, 132, 224, 137, 232, 139, 237, 143,
-    248, 145, 255, 149, 267, 152, 279, 157, 296, 163, 303, 166, 0, 166,
-  ]);
-  polygon(slate, [
-    0, 128, 13, 125, 18, 125, 27, 117, 32, 117, 40, 107, 45, 107, 52, 100,
-    57, 102, 54, 108, 49, 110, 46, 116, 37, 120, 36, 124, 26, 131, 29, 133,
-    15, 139, 9, 146, 0, 147,
-  ]);
-  polygon(shade, [
-    58, 105, 64, 114, 70, 117, 75, 122, 83, 125, 92, 124, 103, 132,
-    96, 140, 100, 146, 85, 152, 73, 149, 63, 150, 61, 146, 68, 140,
-    57, 134, 62, 132, 54, 124, 58, 120, 53, 114,
-  ]);
-  polygon(slate, [
-    84, 124, 95, 111, 100, 109, 106, 101, 112, 98, 117, 99, 125, 92,
-    130, 92, 136, 87, 141, 89, 146, 96, 138, 97, 132, 107, 127, 109,
-    126, 114, 119, 117, 113, 125, 106, 127, 106, 133, 98, 135, 90, 141,
-    75, 145, 72, 150, 60, 154, 47, 153, 57, 146, 66, 144, 70, 138,
-    76, 135, 76, 130,
-  ]);
-  polygon(ridge, [
-    106, 102, 112, 98, 117, 99, 125, 92, 130, 92, 136, 87, 141, 89,
-    146, 96, 139, 95, 135, 102, 132, 103, 129, 111, 126, 110, 123, 115,
-    116, 114, 114, 120, 107, 122, 103, 126, 97, 126, 99, 122, 92, 124,
-    96, 117, 104, 112, 100, 112,
-  ]);
-  polygon(highRidge, [
-    115, 100, 125, 92, 130, 92, 136, 87, 141, 89, 144, 94, 137, 93,
-    132, 99, 129, 99, 124, 104, 121, 103, 118, 108, 111, 110,
-  ]);
-  polygon(snow, [126, 93, 130, 93, 136, 88, 140, 90, 135, 92, 132, 96, 128, 96, 121, 102, 121, 99]);
-  polygon(ridge, [
-    146, 96, 150, 92, 155, 93, 160, 98, 165, 101, 173, 109, 179, 110,
-    186, 117, 181, 116, 175, 115, 171, 112, 166, 113, 162, 109, 155, 107,
-    158, 105, 152, 102, 153, 99,
-  ]);
-  polygon(highRidge, [148, 94, 152, 93, 155, 94, 159, 99, 163, 101, 166, 105, 161, 104, 158, 101, 154, 101, 155, 98, 151, 98]);
-  polygon(shade, [
-    137, 100, 142, 101, 148, 109, 147, 114, 155, 121, 151, 125, 160, 130,
-    160, 134, 171, 139, 167, 144, 177, 149, 202, 154, 203, 162, 125, 162,
-    123, 155, 130, 151, 126, 145, 133, 141, 128, 136, 135, 130, 132, 123,
-    138, 120, 136, 115, 143, 111,
-  ]);
-  polygon(slate, [
-    177, 116, 183, 118, 189, 124, 199, 127, 204, 127, 212, 133, 216, 133,
-    224, 138, 232, 140, 241, 146, 247, 146, 255, 150, 246, 151, 237, 148,
-    223, 149, 210, 143, 211, 140, 200, 139, 195, 135, 186, 133, 187, 130,
-    177, 125, 180, 123, 174, 119,
-  ]);
-  polygon(ridge, [
-    175, 115, 184, 119, 189, 124, 199, 127, 203, 127, 201, 130,
-    195, 129, 187, 127, 185, 124, 180, 123,
-  ]);
-  polygon(ridge, [51, 100, 55, 101, 51, 106, 48, 107, 46, 112, 41, 113, 37, 117, 34, 117, 40, 108, 45, 108]);
-
-  // Smaller rock seams follow the direction of each face.
-  const rockMarks = [
-    [ridge, [107, 123, 114, 119, 112, 124, 104, 128, 105, 130, 97, 132, 99, 129]],
-    [ridge, [126, 113, 133, 109, 132, 113, 128, 117, 119, 120, 120, 117]],
-    [highRidge, [132, 102, 137, 98, 135, 103, 130, 107, 129, 106]],
-    [slate, [139, 119, 144, 123, 142, 127, 148, 131, 146, 133, 140, 131, 139, 125]],
-    [slate, [145, 138, 153, 139, 160, 145, 155, 145, 151, 142, 145, 142]],
-    [slate, [120, 131, 119, 135, 112, 138, 111, 140, 101, 142, 105, 137]],
-    [slate, [69, 130, 66, 134, 60, 137, 55, 137, 59, 133, 62, 133, 65, 129]],
-    [ridge, [45, 117, 47, 119, 42, 123, 41, 126, 33, 128, 37, 123]],
-    [ridge, [34, 121, 35, 122, 29, 128, 24, 129, 24, 127]],
-    [ridge, [165, 116, 171, 118, 173, 122, 181, 125, 176, 126, 170, 124]],
-    [ridge, [190, 130, 197, 132, 198, 134, 206, 136, 207, 139, 196, 136]],
-    [farLight, [264, 127, 273, 128, 279, 134, 274, 133, 269, 133]],
-    [farLight, [346, 132, 350, 128, 355, 128, 361, 134, 352, 131]],
-  ];
-  for (const [color, points] of rockMarks) polygon(color, points);
 
   // Broad lower slopes leave only a narrow band of visible trees at the waterline.
   polygon('#303e57', [
@@ -462,23 +560,52 @@ function drawCabin(ctx) {
 }
 
 
+// Small capital letters for the names in the sky, three dots wide and five high.
+const skyLetters = {
+  A: '.#.#.#####.##.#', B: '##.#.###.#.###.', C: '.###..#..#...##', D: '##.#.##.##.###.', E: '####..##.#..###', G: '.###..#.##.#.##', H: '#.##.#####.##.#',
+  I: '###.#..#..#.###', L: '#..#..#..#..###', M: '#.########.##.#', N: '##.#.##.##.##.#', O: '.#.#.##.##.#.#.', P: '##.#.###.#..#..', R: '##.#.###.#.##.#',
+  S: '.###...#...###.', T: '###.#..#..#..#.', U: '#.##.##.##.####', X: '#.##.#.#.#.##.#', Y: '#.##.#.#..#..#.',
+};
+
+function drawSkyName(painter, name, x, y, color, alpha) {
+  if (alpha <= 0.02) return;
+  const width = name.length * 4 - 1;
+  const left = Math.round(clamp(x - width / 2, VIEW.left + 3, VIEW.right - width - 3));
+  const top = Math.round(y);
+  for (const [shift, tone, strength] of [[1, '#0b0a20', 0.55], [0, color, 1]]) {
+    painter.globalAlpha = alpha * strength;
+    painter.fillStyle = tone;
+    [...name].forEach((letter, place) => [...(skyLetters[letter] || '')].forEach((dot, i) => {
+      if (dot === '#') painter.fillRect(left + place * 4 + i % 3 + shift, top + Math.floor(i / 3) + shift, 1, 1);
+    }));
+  }
+  painter.globalAlpha = 1;
+}
+
+// A smooth curve through a list of points, t from 0 to 1.
+function alongCurve(points, t) {
+  const place = clamp(t, 0, 1) * (points.length - 1);
+  const i = Math.min(points.length - 2, Math.floor(place));
+  const f = place - i;
+  const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+  return b.map((value, k) => value + 0.5 * f * (c[k] - a[k] + f * (2 * a[k] - 5 * value + 4 * c[k] - d[k] + f * (3 * (value - c[k]) + d[k] - a[k]))));
+}
+
 function createCelestialSky() {
   const random = seededRandom(771981);
   const tau = Math.PI * 2;
   const targets = {
-    moon: { x: 263, y: 83 },
-    ringedPlanet: { x: 326, y: 78 },
-    aquaPlanet: { x: 370, y: 69 },
-    galaxy: { x: 217, y: 104 },
-    blackHole: { x: 166, y: 81 },
-    comet: { x: 412, y: 84 },
-    constellation: { x: 124, y: 72 },
-    southernConstellation: { x: 429, y: 98 },
-    brightStar: { x: 232, y: 74 },
+    blackHole: { x: 186, y: 82, name: 'GARGANTUA' },
+    moon: { x: 263, y: 83, name: 'MOON' },
+    ringedPlanet: { x: 328, y: 78, name: 'SATURN' },
+    aquaPlanet: { x: 376, y: 71, name: 'BLUE PLANET' },
+    galaxy: { x: 431, y: 81, name: 'ANDROMEDA' },
   };
+  const hole = targets.blackHole;
 
   function pixel(painter, x, y, color, alpha = 1) {
-    painter.globalAlpha = alpha;
+    if (alpha <= 0.01) return;
+    painter.globalAlpha = Math.min(1, alpha);
     painter.fillStyle = color;
     painter.fillRect(Math.round(x), Math.round(y), 1, 1);
   }
@@ -496,135 +623,169 @@ function createCelestialSky() {
     return fraction * fraction * (3 - 2 * fraction);
   }
 
-  function hash(x, y) {
-    let value = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
-    value = Math.imul(value ^ (value >>> 13), 1274126177);
-    return ((value ^ (value >>> 16)) >>> 0) / 4294967296;
+  // Noise with big and small shapes in it, like smoke.
+  function smokeNoise(x, y) {
+    return smoothNoise(x, y) * 0.5 + smoothNoise(x * 2.1 + 17, y * 2.1 + 5) * 0.27 + smoothNoise(x * 4.3 + 41, y * 4.3 + 29) * 0.15 + smoothNoise(x * 8.7 + 3, y * 8.7 + 67) * 0.08;
   }
 
-  function noise(x, y) {
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    const fx = x - ix;
-    const fy = y - iy;
-    const tx = fx * fx * (3 - 2 * fx);
-    const ty = fy * fy * (3 - 2 * fy);
-    return mix(mix(hash(ix, iy), hash(ix + 1, iy), tx), mix(hash(ix, iy + 1), hash(ix + 1, iy + 1), tx), ty);
+  // ---- Bent light. Heavy things bend the light that passes them, so everything behind the black hole is seen pushed
+  // outwards, and a star exactly behind it is stretched into a ring.
+  const ringOfLight = 21;
+  const holeShadow = 11.6;
+  const grip = (distance) => 1 - smoothstep((distance - 30) / 32);
+
+  // Where the light in this pixel really came from.
+  function bentFrom(x, y) {
+    const dx = x - hole.x;
+    const dy = y - hole.y;
+    const square = Math.max(70, dx * dx + dy * dy);
+    const pull = 1 - ringOfLight ** 2 / square * grip(Math.sqrt(square));
+    return [hole.x + dx * pull, hole.y + dy * pull];
   }
 
-  // The sky was painted for the whole scene. These squeeze it into the part the camera shows.
-  const squeezeX = VIEW.width / WIDTH;
-  const squeezeY = (WATERLINE - VIEW.top) / WATERLINE;
-
-  function bandShape(x) {
-    return 150 - x * 0.353 + Math.sin((x - 36) / 51) * 7 + Math.sin(x / 106) * 13;
+  // Where a star at this place is seen instead, and how much brighter that makes it. The last two are its second,
+  // fainter picture on the other side of the hole.
+  function bentTo(x, y) {
+    const dx = x - hole.x;
+    const dy = y - hole.y;
+    const distance = Math.max(0.4, Math.hypot(dx, dy));
+    if (distance > 64) return [x, y, 1];
+    let seen = distance;
+    for (let i = 0; i < 4; i++) seen = (distance + Math.sqrt(distance ** 2 + 4 * ringOfLight ** 2 * grip(seen))) / 2;
+    const out = seen / distance;
+    const other = (distance - seen) / distance;
+    return [hole.x + dx * out, hole.y + dy * out, 1 + 1.6 * bell(distance / 9), hole.x + dx * other, hole.y + dy * other];
   }
 
-  function bandCenter(x) {
-    return VIEW.top + bandShape((x - VIEW.left) / squeezeX) * squeezeY;
-  }
-
-  // nebula is how much of the Milky Way shows.
-  const paintAtmosphere = (stops, nebula) => layer((painter) => {
-    paintGradient(painter, 0, WATERLINE, stops.map(([y, color]) => [VIEW.top + y * squeezeY, color]), 1.4);
-    const frame = painter.getImageData(0, 0, WIDTH, WATERLINE);
-    const dust = seededRandom(217913);
-    for (let column = VIEW.left; column < VIEW.right; column++) {
-      const x = (column - VIEW.left) / squeezeX;
-      const strip = bandShape(x);
-      const taper = 0.41 + 0.59 * clamp((x - 20) / 150, 0, 1);
-      for (let row = VIEW.top; row < WATERLINE; row++) {
-        const y = (row - VIEW.top) / squeezeY;
-        const first = noise(x / 47, y / 20);
-        const second = noise(31 + x / 14, 7 + y / 8);
-        const third = noise(90 + x / 5.4, 42 + y / 5.2);
-        const along = y - strip + (first - 0.5) * 23;
-        const detail = first * 0.49 + second * 0.33 + third * 0.18;
-        const lane = bell(along / 44) * (0.27 + detail * 0.63);
-        const rose = bell((along + 9 - Math.sin(x / 16) * 6) / (14 + first * 13)) * detail ** 1.55;
-        const cyan = bell((along - 19 - Math.sin(x / 26) * 7) / (8 + second * 15)) * (1 - detail * 0.70) * (0.33 + first * 0.91);
-        const filaments = bell((along + 25 + Math.sin(x / 18) * 4) / 5.5) * Math.max(0, second - 0.35) * third;
-        const gap = 1 - bell((along - 1 + Math.sin(x / 12) * 3) / 7) * (1 - second) * 0.63;
-        const glow = bell((x - 339) / 155) * bell((y - 128) / 45) * 0.3;
-        const grain = dust();
-        const fleck = grain > 0.963 && Math.abs(along) < 46 ? (grain - 0.963) * 270 * detail : 0;
-        const index = (row * WIDTH + column) * 4;
-        frame.data[index] += nebula * (taper * gap * (lane * 25 + rose * 100 + cyan * 0 + filaments * 34 + fleck) + glow * 52);
-        frame.data[index + 1] += nebula * (taper * gap * (lane * 22 + rose * 25 + cyan * 77 + filaments * 21 + fleck) + glow * 16);
-        frame.data[index + 2] += nebula * (taper * gap * (lane * 59 + rose * 68 + cyan * 117 + filaments * 43 + fleck) + glow * 49);
+  // ---- The air and the Milky Way: a bright band of far stars, dark dust in front of it, and glowing gas.
+  const skyRows = WATERLINE - VIEW.top;
+  const gasClouds = [
+    // across, down, size, colour, strength
+    [96, 92, 34, [214, 74, 150], 0.95], [128, 70, 22, [255, 120, 140], 0.7], [58, 108, 30, [110, 70, 210], 0.7],
+    [196, 58, 30, [128, 62, 214], 0.75], [226, 44, 24, [44, 128, 214], 0.85], [262, 34, 30, [36, 150, 200], 0.6],
+    [300, 22, 34, [70, 84, 222], 0.8], [338, 8, 30, [196, 78, 190], 0.6], [168, 84, 26, [206, 84, 168], 0.6],
+  ];
+  const milkyWay = (() => {
+    const glow = new Float32Array(VIEW.width * skyRows * 3);
+    for (let row = 0; row < skyRows; row++) {
+      for (let column = 0; column < VIEW.width; column++) {
+        const [fromX, fromY] = bentFrom(column + VIEW.left, row + VIEW.top);
+        const u = fromX - VIEW.left;
+        const v = fromY - VIEW.top;
+        const swirl = smokeNoise(u / 34 + 3, v / 26 + 8) - 0.5;
+        const curl = smokeNoise(u / 30 + 60, v / 24 + 31) - 0.5;
+        // How far this place is from the middle of the band, which climbs from the valley to the top right corner.
+        const across = (v - 112 + u * 0.36 + Math.sin(u / 47) * 6) * 0.94 + swirl * 26;
+        const smoke = smokeNoise((u + swirl * 30) / 19, (v + curl * 30) / 13);
+        const core = bell((u - 112) / 78);
+        const band = bell(across / 31) * (0.25 + smoke * 0.95);
+        const bright = bell(across / 14) * smoke ** 1.6 * (0.55 + core * 0.9);
+        const rift = smokeNoise((u * 0.94 - v * 0.34 + curl * 18) / 21 + 90, (v * 0.94 + u * 0.34 + swirl * 20) / 7.5 + 12);
+        const dust = smoothstep((rift - 0.44) / 0.17) * bell((across + 2) / 15) * 0.86;
+        let red = band * 34 + bright * mix(118, 196, core);
+        let green = band * 34 + bright * mix(104, 132, core);
+        let blue = band * 78 + bright * mix(186, 158, core);
+        for (const [x, y, size, tint, strength] of gasClouds) {
+          const near = bell(Math.hypot(u - x, (v - y) * 1.25) / size);
+          if (near < 0.02) continue;
+          const wisps = Math.max(0, smokeNoise((u + curl * 34) / 15 + x, (v + swirl * 34) / 12 + y) - 0.3) * 1.75 * near * strength;
+          red += tint[0] * wisps * 0.62;
+          green += tint[1] * wisps * 0.62;
+          blue += tint[2] * wisps * 0.62;
+        }
+        const clear = 1 - dust;
+        const at = (row * VIEW.width + column) * 3;
+        const low = bell((v - 128) / 40) * 0.5;
+        glow[at] = red * clear + low * 40;
+        glow[at + 1] = green * clear + low * 10;
+        glow[at + 2] = blue * clear + low * 30;
       }
     }
-    painter.putImageData(frame, 0, 0);
+    return glow;
+  })();
+
+  // showing is how much of the Milky Way can be seen.
+  const paintAtmosphere = (stops, showing) => layer((painter) => {
+    const image = painter.createImageData(WIDTH, WATERLINE);
+    for (let y = 0; y < WATERLINE; y++) {
+      const air = colorAt(stops, clamp((y - VIEW.top) / skyRows * WATERLINE, 0, WATERLINE));
+      for (let x = 0; x < WIDTH; x++) {
+        const inView = y >= VIEW.top && x >= VIEW.left && x < VIEW.right;
+        const from = ((y - VIEW.top) * VIEW.width + x - VIEW.left) * 3;
+        const step = dither(x, y);
+        const at = (y * WIDTH + x) * 4;
+        for (let channel = 0; channel < 3; channel++) {
+          const value = air[channel] + (inView ? milkyWay[from + channel] * showing : 0);
+          image.data[at + channel] = Math.floor(value / 6 + step) * 6;
+        }
+        image.data[at + 3] = 255;
+      }
+    }
+    painter.putImageData(image, 0, 0);
   });
   const atmosphere = litLayer({
     night: paintAtmosphere([
-      [0, [15, 19, 45]], [35, [21, 24, 64]], [77, [37, 31, 79]],
-      [111, [59, 37, 89]], [146, [86, 44, 97]], [184, [120, 64, 105]],
+      [0, [10, 13, 36]], [35, [15, 19, 54]], [77, [28, 25, 70]],
+      [111, [50, 32, 84]], [146, [82, 42, 96]], [184, [122, 64, 106]],
     ], 1),
     dawn: paintAtmosphere([
-      [0, [92, 98, 158]], [40, [136, 122, 176]], [80, [196, 148, 180]],
-      [115, [240, 176, 170]], [146, [255, 204, 170]], [184, [255, 226, 190]],
-    ], 0.34),
+      [0, [84, 92, 156]], [40, [130, 118, 176]], [80, [196, 146, 180]],
+      [115, [242, 176, 168]], [146, [255, 206, 170]], [184, [255, 228, 192]],
+    ], 0.24),
     day: paintAtmosphere([
-      [0, [62, 138, 178]], [40, [88, 164, 194]], [80, [126, 192, 208]],
-      [115, [166, 214, 216]], [146, [204, 230, 220]], [184, [232, 238, 218]],
-    ], 0.2),
+      [0, [46, 122, 176]], [40, [74, 154, 196]], [80, [116, 188, 212]],
+      [115, [162, 214, 220]], [146, [204, 232, 224]], [184, [234, 240, 222]],
+    ], 0.1),
     sunset: paintAtmosphere([
-      [0, [52, 40, 98]], [40, [92, 54, 118]], [80, [158, 72, 118]],
-      [115, [222, 104, 98]], [146, [252, 152, 88]], [184, [255, 196, 112]],
-    ], 0.5),
+      [0, [44, 36, 96]], [40, [86, 50, 118]], [80, [156, 68, 118]],
+      [115, [224, 102, 98]], [146, [254, 152, 88]], [184, [255, 200, 116]],
+    ], 0.42),
   });
-  // How much the stars shine, and how far the bright air pales the planets.
-  const starlight = () => byLight({ night: 1, dawn: 0.32, day: 0, sunset: 0.42 });
-  const airlight = () => byLight({ night: 0, dawn: 0.26, day: 0.4, sunset: 0.12 });
+  // How much the stars shine, and how far the bright air pales the planets. In an eclipse the stars come out by day.
+  const starlight = () => Math.max(byLight({ night: 1, dawn: 0.32, day: 0, sunset: 0.42 }), eclipse.dark * 0.95);
+  const airlight = () => byLight({ night: 0, dawn: 0.26, day: 0.4, sunset: 0.12 }) * (1 - eclipse.dark * 0.8);
 
-  const constellations = [
-    { id: 'constellation', tone: '#a8d0ff', nodes: [[109, 68], [117, 60], [124, 72], [127, 84], [140, 78], [134, 64]], links: [[0, 1], [1, 2], [2, 0], [2, 3], [2, 5], [5, 4], [4, 3]] },
-    { id: 'southernConstellation', tone: '#ffd0ee', nodes: [[411, 104], [419, 95], [429, 98], [437, 88], [444, 97], [452, 100], [436, 109]], links: [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [2, 6]] },
-  ];
-
-  const signatureStars = [
-    [153, 60, '#a4baff'], [112, 93, '#a2e1f3'], [192, 63, '#ffd8ee'],
-    [156, 104, '#c0acef'], [203, 85, '#acd6ff'], [222, 59, '#a4e4fa'],
-    [232, 74, '#f6c5ff'], [291, 61, '#f0bddc'], [292, 95, '#a8e9ff'],
-    [262, 114, '#aecfff'], [348, 61, '#fbd3ed'], [352, 94, '#abdcf3'],
-    [392, 62, '#a5e8f9'], [427, 64, '#f9d3e5'], [183, 112, '#bcaff7'],
-  ].map(([x, y, tone], index) => ({ x, y, tone, phase: index * 1.71, id: `bright-star-${index}`, size: index % 3 === 1 ? 3 : 2 }));
-
-  const palettes = ['#a7bbff', '#d5b0fa', '#a9ddec', '#e9c6eb', '#e5e2ff'];
-  const stars = Array.from({ length: 250 }, (_, i) => {
-    const x = VIEW.left + Math.round(random() * (VIEW.width - 1));
-    const y = i < 108
-      ? Math.round(bandCenter(x) + (random() + random() - 1) * 71 * squeezeY)
-      : VIEW.top + Math.round(random() ** 1.22 * (WATERLINE - VIEW.top - 7));
-    return { x, y, tone: palettes[i % palettes.length], alpha: 0.12 + random() ** 1.46 * 0.49, phase: random() * tau, id: `star-${i}` };
-  }).filter((star) => {
-    return star.y > VIEW.top && star.y < WATERLINE
-      && !closeTo(star.x, star.y, targets.moon, 25)
-      && !closeTo(star.x, star.y, targets.ringedPlanet, 17)
-      && !closeTo(star.x, star.y, targets.aquaPlanet, 10)
-      && !closeTo(star.x, star.y, targets.blackHole, 9)
-      && !closeTo(star.x, star.y, targets.galaxy, 12);
-  });
+  // ---- The stars. The faint ones are painted once, already bent around the black hole.
+  const starTones = ['#a7bbff', '#cfd8ff', '#ffffff', '#fff0d8', '#ffd2a8', '#ffb48a', '#d5b0fa', '#a9ddec'];
+  const bandAt = (x) => VIEW.top + 112 - (x - VIEW.left) * 0.36 - Math.sin((x - VIEW.left) / 47) * 6;
+  const blocked = (x, y) => closeTo(x, y, targets.moon, 21) || closeTo(x, y, targets.aquaPlanet, 10) || closeTo(x, y, targets.galaxy, 13)
+    || (Math.abs(x - targets.ringedPlanet.x) < 24 && Math.abs(y - targets.ringedPlanet.y + (x - targets.ringedPlanet.x) * 0.3) < 9);
+  const inShadow = (x, y) => closeTo(x, y, hole, holeShadow + 1.5);
+  const stars = Array.from({ length: 330 }, (_, i) => {
+    const x = VIEW.left + random() * VIEW.width;
+    const y = i < 170 ? bandAt(x) + (random() + random() + random() - 1.5) * 44 : VIEW.top + random() ** 1.2 * (skyRows - 8);
+    const [seenX, seenY, gain] = bentTo(x, y);
+    return { x: Math.round(seenX), y: Math.round(seenY), tone: starTones[Math.floor(random() * starTones.length)], alpha: Math.min(1, (0.16 + random() ** 2.2 * 0.8) * gain), phase: random() * tau, id: `star-${i}` };
+  }).filter(({ x, y }) => x >= VIEW.left && x < VIEW.right && y > VIEW.top && y < WATERLINE && !blocked(x, y) && !inShadow(x, y));
 
   const starDust = layer((painter) => {
-    for (const star of stars) pixel(painter, star.x, star.y, star.tone, star.alpha * (star.x < VIEW.left + 42 ? 0.66 : 0.9));
+    // Far too many to count: a fine grain that follows the Milky Way.
+    for (let i = 0; i < 1500; i++) {
+      const x = VIEW.left + random() * VIEW.width;
+      const y = bandAt(x) + (random() + random() + random() - 1.5) * 38;
+      const [seenX, seenY] = bentTo(x, y);
+      if (!inShadow(seenX, seenY)) pixel(painter, seenX, seenY, starTones[i % 5], 0.05 + random() ** 3 * 0.3);
+    }
+    for (const star of stars) pixel(painter, star.x, star.y, star.tone, star.alpha);
     painter.globalAlpha = 1;
   });
 
-  const dustLeft = VIEW.left + 50;
-  const dustWidth = VIEW.right - dustLeft;
-  const driftingDust = Array.from({ length: 28 }, (_, i) => ({
-    x: random() * dustWidth,
-    offset: (random() + random() - 1) * 39 * squeezeY,
-    phase: random() * tau,
-    speed: 0.54 + random() * 0.68,
-    tone: palettes[i % palettes.length],
+  const signatureStars = [
+    [150, 60, '#a4baff'], [222, 60, '#a4e4fa'], [232, 104, '#ffd8a8'], [205, 118, '#f6c5ff'], [291, 60, '#f0bddc'], [300, 97, '#a8e9ff'],
+    [352, 60, '#fbd3ed'], [350, 97, '#abdcf3'], [398, 62, '#ffd2a8'], [446, 104, '#f9d3e5'], [412, 104, '#acd6ff'], [176, 121, '#bcaff7'],
+  ].map(([x, y, tone], index) => ({ x, y, tone, phase: index * 1.71, id: `bright-star-${index}`, size: index % 3 === 1 ? 3 : 2 }));
+
+  // The nearest stars slide slowly past the others, so now and then one of them passes behind the black hole.
+  const driftingStars = Array.from({ length: 64 }, (_, i) => ({
+    x: random() * (VIEW.width + 20), y: i < 26 ? hole.y - VIEW.top + (random() - 0.5) * 34 : random() ** 1.1 * (skyRows - 20),
+    speed: 0.7 + random() * 1.1, phase: random() * tau, alpha: 0.35 + random() * 0.5, tone: starTones[i % starTones.length],
   }));
 
   function starCross(painter, x, y, tone, scale, alpha) {
+    if (alpha <= 0.01) return;
     x = Math.round(x);
     y = Math.round(y);
+    alpha = Math.min(1, alpha);
     painter.fillStyle = tone;
     painter.globalAlpha = alpha * 0.14;
     painter.fillRect(x - 1, y - 1, 3, 3);
@@ -642,259 +803,671 @@ function createCelestialSky() {
     }
   }
 
-  function radialPixels(painter, x, y, radius, palette, draw) {
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        const d = Math.hypot(dx, dy);
-        if (d > radius + 0.15) continue;
-        const shade = clamp(Math.round(draw(dx, dy, d)), 0, palette.length - 1);
-        pixel(painter, x + dx, y + dy, palette[shade]);
+  function drawDriftingStars(painter, time, shine) {
+    for (const star of driftingStars) {
+      const x = VIEW.left - 10 + (star.x + time * star.speed) % (VIEW.width + 20);
+      const y = VIEW.top + star.y;
+      const twinkle = star.alpha * (0.75 + 0.25 * Math.sin(time * 1.3 + star.phase)) * shine;
+      const [seenX, seenY, gain, otherX, otherY] = bentTo(x, y);
+      if (blocked(seenX, seenY)) continue;
+      if (!inShadow(seenX, seenY)) pixel(painter, seenX, seenY, star.tone, twinkle * gain);
+      if (otherX === undefined) continue;
+      const distance = Math.hypot(x - hole.x, y - hole.y);
+      if (!inShadow(otherX, otherY)) pixel(painter, otherX, otherY, star.tone, twinkle * clamp(1.3 - distance / 26, 0, 0.9));
+      // Right behind the hole it is drawn out into two arcs, and for a moment into a whole ring.
+      const spread = 1.5 * bell(distance / 7);
+      if (spread < 0.15) continue;
+      const angle = Math.atan2(seenY - hole.y, seenX - hole.x);
+      const radius = Math.hypot(seenX - hole.x, seenY - hole.y);
+      for (const side of [angle, angle + Math.PI]) {
+        for (let turn = -spread; turn <= spread; turn += 0.045) {
+          pixel(painter, hole.x + Math.cos(side + turn) * radius, hole.y + Math.sin(side + turn) * radius, '#dfe8ff', twinkle * 0.8 * (1 - Math.abs(turn) / spread * 0.8));
+        }
       }
     }
   }
 
-  // The glow and the full disk are kept apart. shapeMoon cuts tonight's shape out of the disk.
-  const moonRadius = 18;
-  const moonGlow = layer((painter) => {
-    const { x, y } = targets.moon;
-    const radius = moonRadius;
-    for (let dy = -42; dy <= 42; dy++) {
-      for (let dx = -42; dx <= 42; dx++) {
-        const distance = Math.hypot(dx, dy);
-        if (distance > radius && distance < 42) {
-          const glow = ((42 - distance) / (42 - radius)) ** 2.75;
-          const color = dy < 5 ? '#e9addc' : '#ca94f9';
-          pixel(painter, x + dx, y + dy, color, glow * 0.24);
+  // ---- Constellations. The first one is the real one of the season; the Plough is there all year.
+  const seasonStars = {
+    winter: { name: 'ORION', stars: [[8, 7, '#ffb07a'], [21, 9], [12, 21], [15, 20], [18, 18], [11, 34], [24, 32, '#a9c8ff'], [15, 2]], links: [[0, 2], [2, 3], [3, 4], [4, 1], [0, 7], [7, 1], [2, 5], [4, 6], [5, 6]], tone: '#a8d0ff' },
+    spring: { name: 'LEO', stars: [[24, 30, '#bcd4ff'], [23, 23], [18, 19, '#ffd9a0'], [19, 12], [25, 8], [30, 11], [5, 16], [6, 24], [0, 26]], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [6, 8], [8, 7], [7, 0], [6, 7]], tone: '#ffe2b0' },
+    summer: { name: 'CYGNUS', stars: [[5, 4, '#dce8ff'], [12, 12], [20, 22], [28, 33, '#ffcf8f'], [21, 5], [5, 20], [1, 28], [29, 3]], links: [[0, 1], [1, 2], [2, 3], [4, 1], [1, 5], [5, 6], [4, 7]], tone: '#b8f0ff' },
+    autumn: { name: 'PEGASUS', stars: [[2, 6], [19, 3, '#ffc09a'], [21, 20], [3, 22], [26, 25], [30, 30], [33, 21, '#ffcf9a']], links: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4], [4, 5], [5, 6]], tone: '#ffd0ee' },
+  };
+  const plough = { name: 'BIG DIPPER', stars: [[0, 8], [8, 3], [14, 4], [20, 6], [22, 12], [32, 13], [34, 4, '#ffd9a0']], links: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]], tone: '#d6ccff' };
+
+  function constellations() {
+    return [{ id: 'seasonStars', x: 107, y: 59, ...seasonStars[season.to] }, { id: 'plough', x: 287, y: 96, ...plough }];
+  }
+
+  // Things that turn slowly are only painted again a few times a second.
+  function slowPicture(width, height, seconds, paint) {
+    const surface = document.createElement('canvas');
+    surface.width = width;
+    surface.height = height;
+    const brush = surface.getContext('2d');
+    const image = brush.createImageData(width, height);
+    let next = -Infinity;
+    return (painter, x, y, time) => {
+      if (time >= next || next - time > seconds) {
+        image.data.fill(0);
+        paint((dx, dy, color, alpha) => {
+          const at = ((dy + (height >> 1)) * width + dx + (width >> 1)) * 4;
+          image.data[at] = color[0];
+          image.data[at + 1] = color[1];
+          image.data[at + 2] = color[2];
+          image.data[at + 3] = clamp(alpha, 0, 1) * 255;
+        }, time);
+        brush.putImageData(image, 0, 0);
+        next = time + seconds;
+      }
+      painter.drawImage(surface, Math.round(x) - (width >> 1), Math.round(y) - (height >> 1));
+    };
+  }
+
+  // ---- The black hole, made the way the one in the film was: rays of light are followed backwards from the eye through
+  // the bent space around it, and wherever a ray crosses the thin disk of hot gas, that gas is seen. This is why the back
+  // of the disk shows above and below the shadow. The rays are followed once, when the page opens. After that only the
+  // gas moves, faster the closer it is.
+  const diskWidth = 125;
+  const diskHeight = 63;
+  const diskRings = 72;
+  const diskInner = 2.6;
+  const diskOuter = 13.5;
+  const diskLean = -0.13;
+  const holeRays = (() => {
+    const tilt = 0.105;
+    const [leanCos, leanSin] = [Math.cos(diskLean), Math.sin(diskLean)];
+    const [up, towards] = [Math.cos(tilt), Math.sin(tilt)];
+    const start = new Int32Array(diskWidth * diskHeight + 1);
+    const dark = new Float32Array(diskWidth * diskHeight);
+    const rings = [];
+    const angles = [];
+    const gains = [];
+    for (let i = 0; i < dark.length; i++) {
+      start[i] = rings.length;
+      for (let part = 0; part < 9; part++) {
+        // Distances are measured in sizes of the hole; 4.4 pixels is one.
+        const across = (i % diskWidth - (diskWidth >> 1) + (part % 3 - 1) / 3) / 4.4;
+        const above = -(Math.floor(i / diskWidth) - (diskHeight >> 1) + (Math.floor(part / 3) - 1) / 3) / 4.4;
+        let [x, y, z] = [across * leanCos - above * leanSin, across * leanSin + above * leanCos, 24];
+        let [vx, vy, vz] = [0, 0, -1];
+        const spin = x * x + y * y;
+        let side = y * up + z * towards;
+        let crossings = 0;
+        for (let step = 0; step < 600; step++) {
+          const square = x * x + y * y + z * z;
+          const distance = Math.sqrt(square);
+          if (distance < 1.02) {
+            dark[i] += 1 / 9;
+            break;
+          }
+          if (z < -24 || distance > 40) break;
+          const dt = clamp(distance * 0.06, 0.02, 1);
+          const pull = -1.5 * spin / (square * square * distance) * dt;
+          vx += x * pull;
+          vy += y * pull;
+          vz += z * pull;
+          const [px, py, pz] = [x, y, z];
+          x += vx * dt;
+          y += vy * dt;
+          z += vz * dt;
+          const now = y * up + z * towards;
+          if (now > 0 !== side > 0) {
+            const at = side / (side - now);
+            const [hx, hy, hz] = [mix(px, x, at), mix(py, y, at), mix(pz, z, at)];
+            const radius = Math.hypot(hx, hy, hz);
+            if (radius > diskInner && radius < diskOuter) {
+              const front = hz * up - hy * towards;
+              const angle = Math.atan2(front, hx);
+              const far = clamp((-Math.sin(angle) - 0.05) / 0.6, 0, 1);
+              const out = (radius - diskInner) / (diskOuter - diskInner);
+              // Gas that comes towards us looks brighter than gas that moves away.
+              const approach = -(-Math.sin(angle) * vx + Math.cos(angle) * (vz * up - vy * towards)) / Math.hypot(vx, vy, vz) * Math.sqrt(0.5 / radius);
+              rings.push(Math.floor(out * diskRings));
+              angles.push(Math.floor((angle / tau + 1) * 256) & 255);
+              gains.push(clamp((radius - diskInner) / 0.35, 0.25, 1) * (1 - out) ** mix(1.9, 5.2, crossings ? 1 : far)
+                * (2.7 / radius) ** 0.45 * (crossings ? 0.9 : 1.2) * (1 + approach) ** 1.1 / 9);
+            }
+            crossings++;
+          }
+          side = now;
         }
+      }
+    }
+    start[dark.length] = rings.length;
+    // Between the shadow and the disk there is only darkness.
+    for (let i = 0; i < dark.length; i++) {
+      const away = Math.hypot(i % diskWidth - (diskWidth >> 1), Math.floor(i / diskWidth) - (diskHeight >> 1)) / 4.4;
+      dark[i] = Math.max(dark[i], clamp((3.5 - away) / 0.5, 0, 1) * 0.92);
+    }
+    return { start, dark, rings: Uint8Array.from(rings), angles: Uint8Array.from(angles), gains: Float32Array.from(gains) };
+  })();
+
+  // Every ring of gas has its own streaks and its own speed.
+  const gasRings = Array.from({ length: diskRings }, (_, ring) => {
+    const streaks = new Float32Array(256);
+    for (const [count, weight] of [[3, 0.5], [7, 0.3], [17, 0.2]]) {
+      const heights = Array.from({ length: count }, random);
+      for (let i = 0; i < 256; i++) {
+        const place = i / 256 * count;
+        const at = Math.floor(place);
+        streaks[i] += weight * mix(heights[at], heights[(at + 1) % count], smoothstep(place - at));
+      }
+    }
+    const gain = 0.6 + random() * 0.8;
+    for (let i = 0; i < 256; i++) streaks[i] = (0.3 + 1.3 * streaks[i]) * gain;
+    const radius = mix(diskInner, diskOuter, (ring + 0.5) / diskRings);
+    return { streaks, speed: 1.5 * (radius / 2.7) ** -1.5 * 256 / tau };
+  });
+  const gasColors = ['#2a1020', '#5a2222', '#96441f', '#d07a30', '#f2ab58', '#ffd08c', '#ffe8c0', '#fff6e2', '#ffffff'];
+  const gasShades = Array.from({ length: 13 }, (_, i) => ramp(gasColors, i / 12));
+
+  const holeSurface = document.createElement('canvas');
+  holeSurface.width = diskWidth;
+  holeSurface.height = diskHeight;
+  const holeBrush = holeSurface.getContext('2d');
+  const holeImage = holeBrush.createImageData(diskWidth, diskHeight);
+  const holeGlow = layer((painter) => {
+    for (let dy = -34; dy <= 34; dy++) {
+      for (let dx = -72; dx <= 72; dx++) {
+        const along = dy - dx * diskLean;
+        const glow = 0.3 * bell(Math.hypot(dx, dy) / 21) + 0.24 * bell(dx / 42) * bell(along / 8) + 0.08 * bell(dx / 60) * bell(along / 20);
+        const step = Math.floor(glow * 26 + dither(hole.x + dx, hole.y + dy)) / 26;
+        pixel(painter, hole.x + dx, hole.y + dy, dx * dx + dy * dy < 500 ? '#ff9a4a' : '#c8603a', step);
       }
     }
     painter.globalAlpha = 1;
   });
-  const fullMoon = layer((painter) => {
-    const { x, y } = targets.moon;
-    const radius = moonRadius;
-    const craters = [[-8, -7, 4.6, 1.5], [4, -9, 5.9, 1.1], [6, 1, 4.4, 1.9], [-3, 4, 6.9, 0.47], [9, 8, 2.8, 1.5], [-8, 8, 3.4, 1.4], [1, -4, 2.8, 1.35], [1, 12, 3.7, 1.25], [12, -4, 2.5, 0.95], [6, 13, 1.6, 0.85]];
-    radialPixels(painter, x, y, radius, ['#8a74ad', '#ad8fbd', '#c8a5cc', '#ddbad7', '#efcdda', '#f8e0e2', '#fff0e7'], (dx, dy, distance) => {
-      let shade = 5.5 - (dx + dy * 0.83) / 17 + (noise(dx / 2.9 + 15, dy / 2.6 + 35) - 0.5) * 2.65 + (hash(dx + 920, dy + 31) - 0.5) * 0.85;
-      for (const [cx, cy, size, depth] of craters) {
-        const offset = Math.hypot(dx - cx, (dy - cy) * 1.12) / size;
-        if (offset < 0.91) shade -= depth * (1 - offset * 0.38);
-        if (offset >= 0.72 && offset < 1.1 && dx - cx + dy - cy < 0) shade += 0.73;
+
+  // turned counts how far the gas has gone round. feast is how brightly the hole burns after it has eaten something.
+  const gas = { turned: 0, at: null, feast: 0 };
+
+  function feed(amount) {
+    gas.feast = Math.min(1.6, gas.feast + amount);
+  }
+
+  function drawBlackHole(painter, time, pointer) {
+    const passed = clamp(time - (gas.at ?? time), 0, 0.14);
+    const hovered = time - pointer.activeAt < 1.8 && overDisk(pointer.x, pointer.y);
+    gas.at = time;
+    gas.feast = Math.max(0, gas.feast - passed * (0.12 + gas.feast * 0.22));
+    gas.turned += passed * (1 + (hovered ? 1.6 : 0) + gas.feast * 2.2);
+    const turns = gasRings.map((ring) => 256 * 400 - Math.floor(gas.turned * ring.speed) % 256);
+    const { start, dark, rings, angles, gains } = holeRays;
+    const { data } = holeImage;
+    const power = -1.75 * (1 + gas.feast * 1.3 + (hovered ? 0.15 : 0));
+    for (let i = 0; i < dark.length; i++) {
+      let light = 0;
+      for (let ray = start[i]; ray < start[i + 1]; ray++) {
+        const ring = rings[ray];
+        light += gains[ray] * gasRings[ring].streaks[(angles[ray] + turns[ring]) & 255];
       }
-      if (distance > radius - 1 && dx + dy > 2) shade -= 1.18;
-      return shade;
+      const shown = 1 - Math.exp(power * light);
+      const level = clamp(Math.floor(shown * 12 + dither(i % diskWidth, Math.floor(i / diskWidth)) * 0.8), 0, 12);
+      const gasAlpha = Math.min(1, level / 3);
+      const alpha = gasAlpha + dark[i] * (1 - gasAlpha);
+      const at = i * 4;
+      if (alpha <= 0) {
+        data[at + 3] = 0;
+        continue;
+      }
+      const share = gasAlpha / alpha;
+      const shade = gasShades[level];
+      data[at] = mix(5, shade[0], share);
+      data[at + 1] = mix(4, shade[1], share);
+      data[at + 2] = mix(12, shade[2], share);
+      data[at + 3] = alpha * 255;
+    }
+    holeBrush.putImageData(holeImage, 0, 0);
+    painter.globalCompositeOperation = 'lighter';
+    painter.globalAlpha = Math.min(1, 0.55 + gas.feast * 0.4 + Math.sin(time * 0.7) * 0.03);
+    painter.drawImage(holeGlow, 0, 0);
+    painter.globalCompositeOperation = 'source-over';
+    painter.globalAlpha = 1;
+    painter.drawImage(holeSurface, hole.x - (diskWidth >> 1), hole.y - (diskHeight >> 1));
+  }
+
+  function overDisk(x, y) {
+    return closeTo(x, y, hole, 19) || (Math.abs(x - hole.x) < 40 && Math.abs(y - hole.y - (x - hole.x) * diskLean) < 5);
+  }
+
+  // Click it and a star comes too close. It is pulled into a long thread, falls in, and the hole flares up, throws out
+  // two beams, and sends a wave through space itself.
+  const feastAt = 3.3;
+
+  function drawDoomedStar(painter, event, time, front) {
+    const age = time - event.start;
+    if (age > feastAt + 0.9) return;
+    let last = null;
+    for (let i = 150; i >= 0; i--) {
+      const way = age / feastAt - i * 0.0026 * (0.4 + age);
+      if (way < 0 || way > 1) continue;
+      const radius = mix(74, 8, way ** 1.25);
+      const angle = -2.7 + 12 * way ** 2.2;
+      const behind = Math.sin(angle) < 0;
+      if (behind === front) {
+        last = null;
+        continue;
+      }
+      const x = Math.cos(angle) * radius;
+      const y = Math.sin(angle) * radius * 0.27;
+      let [px, py] = [hole.x + x - y * diskLean, hole.y + y + x * diskLean];
+      if (behind) [px, py] = bentTo(px, py);
+      if (behind && inShadow(px, py)) {
+        last = null;
+        continue;
+      }
+      const tone = way > 0.7 ? '#ffe9b8' : i < 20 ? '#ffffff' : i < 70 ? '#bfd8ff' : '#86a8ff';
+      const fade = (1 - i / 152) * Math.min(1, age * 3);
+      // The thread is thick close to the star and frays behind it.
+      if (last && Math.hypot(last[0] - px, last[1] - py) < 14) {
+        pixelSegment(painter, ...last, px, py, tone, fade * 0.8);
+        if (i < 80) pixelSegment(painter, last[0], last[1] + 1, px, py + 1, tone, fade * 0.45);
+      }
+      last = [px, py];
+      if (i % 3 === 0) pixel(painter, px + (gridNoise(i, 2) - 0.5) * 5, py + (gridNoise(i, 7) - 0.5) * 5, '#9fc0ff', fade * 0.7);
+      if (i > 0) continue;
+      for (const [size, alpha] of [[6, 0.14], [4, 0.28], [2, 0.8]]) {
+        painter.globalAlpha = alpha * Math.min(1, age * 3) * (1 - way * 0.4);
+        drawEllipsePixels(painter, px, py, size, size, '#d6e6ff');
+      }
+      starCross(painter, px, py, '#e4efff', Math.round(6 - way * 4), 1);
+    }
+  }
+
+  function drawBeams(painter, event, time) {
+    const age = time - event.start - feastAt;
+    if (age < 0 || age > 4.6) return;
+    const strength = Math.min(1, age * 5) * clamp((4.6 - age) / 2, 0, 1);
+    const reach = Math.min(74, 14 + age * 90);
+    painter.globalCompositeOperation = 'lighter';
+    for (const way of [-1, 1]) {
+      for (let step = 10; step < reach; step++) {
+        const x = hole.x - way * step * diskLean * 0.9;
+        const y = hole.y + way * step;
+        const knot = 0.55 + 0.45 * Math.sin(step * 0.34 - age * 13) ** 2;
+        const fade = strength * (1 - step / 78) * knot;
+        const half = 1 + Math.floor(step / 22);
+        painter.globalAlpha = clamp(fade * 0.3, 0, 1);
+        painter.fillStyle = '#5a63ff';
+        painter.fillRect(Math.round(x) - half - 1, Math.round(y), half * 2 + 3, 1);
+        painter.globalAlpha = clamp(fade * 0.7, 0, 1);
+        painter.fillStyle = '#8fc0ff';
+        painter.fillRect(Math.round(x) - (half >> 1), Math.round(y), (half >> 1) * 2 + 1, 1);
+        pixel(painter, x, y, '#ffffff', fade);
+      }
+    }
+    painter.globalCompositeOperation = 'source-over';
+  }
+
+  // The wave squeezes and stretches the picture of the sky as it passes.
+  function drawSpaceWave(painter) {
+    const age = time - spaceWave.started;
+    if (age < 0 || age > 6 || reducedMotion.matches) return;
+    for (let crest = 0; crest < 3; crest++) {
+      const radius = (age - crest * 0.42) * spaceWave.speed;
+      if (radius < 47 || radius > 330) continue;
+      const fade = clamp(1.25 - radius / 330, 0, 1);
+      const grow = 1 + (crest % 2 ? -7 : 8) / radius * fade * 0.8;
+      painter.save();
+      painter.beginPath();
+      painter.rect(VIEW.left, VIEW.top, VIEW.width, skyRows);
+      painter.clip();
+      painter.beginPath();
+      painter.arc(hole.x, hole.y, radius + 7, 0, tau);
+      painter.arc(hole.x, hole.y, radius - 7, 0, tau, true);
+      painter.clip();
+      painter.translate(hole.x, hole.y);
+      painter.scale(grow, grow);
+      painter.translate(-hole.x, -hole.y);
+      painter.globalAlpha = 1;
+      painter.drawImage(painter.canvas, VIEW.left, VIEW.top);
+      painter.restore();
+      for (let angle = 0; angle < tau; angle += 1.3 / radius) {
+        const [x, y] = [Math.round(hole.x + Math.cos(angle) * radius), Math.round(hole.y + Math.sin(angle) * radius)];
+        if (y < WATERLINE && dither(x, y) < 0.6) pixel(painter, x, y, '#cfe0ff', 0.34 * fade);
+      }
+    }
+    painter.globalAlpha = 1;
+  }
+
+  // ---- The moon, with its real face: the dark seas are [across, down, wide, tall, how dark], the bright craters
+  // [across, down, size, how bright], all on a disk that reaches from -1 to 1.
+  const moonRadius = 19;
+  const moonSeas = [
+    [-0.32, -0.46, 0.31, 0.26, 1], [0.2, -0.43, 0.2, 0.18, 1], [0.38, -0.12, 0.24, 0.18, 1], [0.73, -0.3, 0.11, 0.09, 1], [0.63, 0.1, 0.13, 0.2, 0.8],
+    [0.43, 0.25, 0.1, 0.1, 0.8], [-0.64, -0.06, 0.24, 0.42, 0.85], [-0.55, 0.41, 0.12, 0.11, 0.9], [-0.2, 0.34, 0.25, 0.16, 0.75], [0, -0.77, 0.44, 0.06, 0.6],
+  ];
+  const moonCraters = [[-0.12, 0.7, 0.09, 1], [-0.32, -0.14, 0.07, 0.8], [-0.6, -0.13, 0.05, 0.6], [-0.7, -0.4, 0.05, 0.9], [0.55, -0.27, 0.04, 0.5], [0.5, 0.42, 0.05, 0.4]];
+  const moonColors = ['#4b3f6e', '#7f6ca4', '#a990ba', '#cbadcb', '#e5c8d6', '#f5dedf', '#fff0e7', '#fffaf2'];
+  const moonFace = (() => {
+    const pits = Array.from({ length: 60 }, () => {
+      const angle = random() * tau;
+      const away = Math.sqrt(random());
+      return [Math.cos(angle) * away, Math.sin(angle) * away, 0.08 + random() ** 3 * 0.13];
     });
+    const size = moonRadius * 2 + 1;
+    const [turnCos, turnSin] = [Math.cos(0.3), Math.sin(0.3)];
+    const spots = [];
+    for (let row = 0; row < size; row++) {
+      for (let column = 0; column < size; column++) {
+        const px = (column - moonRadius) / (moonRadius + 0.35);
+        const py = (row - moonRadius) / (moonRadius + 0.35);
+        const square = px * px + py * py;
+        if (square > 1) continue;
+        const x = px * turnCos + py * turnSin;
+        const y = py * turnCos - px * turnSin;
+        const grain = smoothNoise(x * 7 + 20, y * 7 + 20) - 0.5;
+        let bright = 0.84 + grain * 0.2 + (gridNoise(column + 9, row + 5) - 0.5) * 0.06;
+        let sea = 0;
+        for (const [sx, sy, wide, tall, depth] of moonSeas) {
+          sea = Math.max(sea, depth * smoothstep((1.12 - Math.hypot((x - sx) / wide, (y - sy) / tall) + grain * 0.7) / 0.35));
+        }
+        bright -= sea * 0.35;
+        for (const [cx, cy, reach, shine] of moonCraters) {
+          const away = Math.hypot(x - cx, y - cy);
+          if (away < reach) bright = mix(bright, 1.04, shine * 0.9);
+          else bright += shine * 0.13 * bell(away / (reach * 3.4)) * (Math.cos(Math.atan2(y - cy, x - cx) * 7) > 0.2 ? 1 : 0.2);
+        }
+        let [leanX, leanY] = [0, 0];
+        for (const [cx, cy, reach] of pits) {
+          const away = Math.hypot(px - cx, py - cy) / reach;
+          if (away > 1.25) continue;
+          const bowl = (away < 0.85 ? 0.24 : -0.18) * (1 - sea * 0.6);
+          leanX -= (px - cx) / reach * bowl;
+          leanY -= (py - cy) / reach * bowl;
+        }
+        spots.push({ at: (row * size + column) * 4, x: column + 3, y: row + 1, bright, px, py, nx: px + leanX, ny: py + leanY, nz: Math.sqrt(1 - square) });
+      }
+    }
+    return spots;
+  })();
+  const moonGlow = layer((painter) => {
+    const { x, y } = targets.moon;
+    for (let dy = -46; dy <= 46; dy++) {
+      for (let dx = -46; dx <= 46; dx++) {
+        const distance = Math.hypot(dx, dy);
+        if (distance <= moonRadius || distance > 46) continue;
+        const glow = ((46 - distance) / (46 - moonRadius)) ** 2.6 * 0.34;
+        pixel(painter, x + dx, y + dy, distance < 27 ? '#f3c3e4' : '#b98cf0', Math.floor(glow * 30 + dither(x + dx, y + dy)) / 30);
+      }
+    }
+    painter.globalAlpha = 1;
   });
 
-  // The night side still shows faintly: that is sunlight bounced off the earth.
+  // Tonight's shape comes from lighting that face from the side the sun is really on, so the craters along the edge of
+  // the light cast shadows. The night side still shows faintly: that is sunlight bounced off the earth.
   const moonDisk = { canvas: layer(() => {}), angle: null };
   function shapeMoon() {
     if (moonDisk.angle === moonNow.angle) return;
     moonDisk.angle = moonNow.angle;
-    const { x, y } = targets.moon;
     const size = moonRadius * 2 + 1;
-    const image = fullMoon.getContext('2d').getImageData(x - moonRadius, y - moonRadius, size, size);
-    const edge = Math.cos(moonNow.angle * Math.PI / 180);
-    const side = moonNow.angle <= 180 ? 1 : -1; // a growing moon is lit on the right
-    for (let row = 0; row < size; row++) {
-      const half = Math.sqrt(Math.max(0, (moonRadius + 0.4) ** 2 - (row - moonRadius) ** 2));
-      for (let column = 0; column < size; column++) {
-        const at = (row * size + column) * 4;
-        if (!image.data[at + 3]) continue;
-        const into = (column - moonRadius) * side - half * edge;
-        const sunlit = moonNow.angle === 180 ? 1 : clamp(into / 2.4 + 0.5, 0, 1);
-        const earthshine = [0.62, 0.66, 0.86];
-        for (let channel = 0; channel < 3; channel++) image.data[at + channel] *= mix(earthshine[channel], 1, sunlit);
-        image.data[at + 3] = 255 * mix(0.2, 1, Math.round(sunlit * 4) / 4);
-      }
-    }
     const painter = moonDisk.canvas.getContext('2d');
+    const image = painter.createImageData(size, size);
+    const turn = moonNow.angle * Math.PI / 180;
+    const [sunX, sunZ] = [Math.sin(turn), -Math.cos(turn)];
+    for (const { at, x, y, bright, px, py, nx, ny, nz } of moonFace) {
+      const sunlight = (across, down) => clamp((across * sunX * 0.98 + down * sunX * 0.17 + nz * sunZ) * 3 + 0.1, 0, 1);
+      const lit = sunlight(nx, ny);
+      const day = sunlight(px, py);
+      const shade = Math.floor(bright * mix(0.45, 1, lit) * 9 - 1.7 + dither(x, y) * 0.8) / 7;
+      const color = ramp(moonColors, day < 0.04 ? 0.05 + bright * 0.3 : shade);
+      image.data.set([...color, 255 * mix(0.2, 1, Math.min(1, Math.floor(day * 5 + dither(x, y)) / 4))], at);
+    }
     painter.clearRect(0, 0, WIDTH, HEIGHT);
-    painter.putImageData(image, x - moonRadius, y - moonRadius);
+    painter.putImageData(image, targets.moon.x - moonRadius, targets.moon.y - moonRadius);
   }
 
-  const ringAngle = -0.30;
-  const saturnScale = 0.8;
-  const ringWidths = [[16, 4.2, '#c9aede', 0.66], [18, 5.1, '#f8c5cb', 0.94], [19, 5.5, '#db98bf', 0.86], [22, 7.25, '#aa93e5', 0.55], [23, 7.6, '#b9acf4', 0.60]];
+  // ---- Saturn. Its bands turn, its rings have their gaps, and each throws its shadow on the other.
+  const ringAngle = -0.3;
+  const ringOpen = 0.3;
+  const saturnRadius = 9.6;
+  const saturnColors = ['#33244a', '#5c3d5e', '#945f6e', '#c78c82', '#eab795', '#fbdbb2', '#fff2d8'].map(hexToRgb);
+  const ringColors = { faint: hexToRgb('#8f7aa8'), bright: hexToRgb('#ffe0c0'), outer: hexToRgb('#d6a9b4'), dark: hexToRgb('#3a2a55') };
+  const saturnLight = [-0.52, -0.42, 0.74];
+
   function ringPoint(x, y, radius, height, angle) {
     const a = radius * Math.cos(angle);
     const b = height * Math.sin(angle);
     return [x + Math.cos(ringAngle) * a - Math.sin(ringAngle) * b, y + Math.sin(ringAngle) * a + Math.cos(ringAngle) * b];
   }
 
-  function drawRings(painter, x, y, front) {
-    for (const [radius, height, tone, alpha] of ringWidths) {
-      for (let angle = front ? 0 : Math.PI; angle <= (front ? Math.PI : tau); angle += 0.038) {
-        const [px, py] = ringPoint(x, y, radius * saturnScale, height * saturnScale, angle);
-        pixel(painter, px, py, tone, alpha);
+  // How thick the ring is this many planet sizes out, and its colour.
+  function ringAt(out) {
+    if (out < 1.28 || out > 2.32 || (out > 1.96 && out < 2.05)) return null;
+    if (out < 1.52) return [0.34, ringColors.faint];
+    if (out < 1.96) return [0.8 + gridNoise(Math.floor(out * 19), 3) * 0.2, ringColors.bright];
+    return [out > 2.21 && out < 2.25 ? 0.25 : 0.7, ringColors.outer];
+  }
+
+  const drawSaturn = slowPicture(61, 41, 0.14, (put, time) => {
+    const [ringCos, ringSin] = [Math.cos(ringAngle), Math.sin(ringAngle)];
+    const side = Math.sqrt(1 - ringOpen ** 2);
+    for (let dy = -20; dy <= 20; dy++) {
+      for (let dx = -30; dx <= 30; dx++) {
+        let [red, green, blue, thick] = [0, 0, 0, 0];
+        for (let part = 0; part < 4; part++) {
+          const [sx, sy] = [dx + part % 2 * 0.5 - 0.25, dy + (part >> 1) * 0.5 - 0.25];
+          const a = (sx * ringCos + sy * ringSin) / saturnRadius;
+          const b = (sy * ringCos - sx * ringSin) / saturnRadius;
+          const ring = ringAt(Math.hypot(a, b / ringOpen));
+          const onBall = a * a + b * b;
+          let color = null;
+          let alpha = 0;
+          if (onBall < 1.02) {
+            const deep = Math.sqrt(Math.max(0, 1 - onBall));
+            const [nx, ny] = [a * ringCos - b * ringSin, a * ringSin + b * ringCos];
+            const lit = nx * saturnLight[0] + ny * saturnLight[1] + deep * saturnLight[2];
+            const north = b * side - deep * ringOpen;
+            const around = Math.atan2(a, deep * side + b * ringOpen) + time * 0.16;
+            const band = Math.sin(north * 13) * 0.42 + Math.sin(north * 27 + 1) * 0.22 + (smoothNoise(around * 3 + 40, north * 14 + 30) - 0.5) * 0.7;
+            const storm = bell(((around % tau + tau) % tau - 3) / 0.24) * bell((north - 0.34) / 0.09) * 1.8;
+            // The ring's shadow is a thin dark belt just above it.
+            const belt = north < 0.02 && north > -0.17 ? 1.3 : 0;
+            const level = clamp(Math.floor(lit * 5.2 + 0.9 + band + storm - belt + dither(dx + 30, dy + 20) * 0.6), 0, 6);
+            color = saturnColors[level];
+            alpha = 1;
+          }
+          if (ring && (b > 0 || onBall >= 1.02)) {
+            // Behind the planet the ring lies in its shadow.
+            const along = a * (saturnLight[0] * ringCos + saturnLight[1] * ringSin);
+            const hidden = b < 0 && along < 0.4 && Math.abs(a - 0.62) < 0.78;
+            const tone = hidden ? ringColors.dark : ring[1];
+            color = color ? color.map((value, i) => mix(value, tone[i], ring[0])) : tone;
+            alpha = Math.max(alpha, ring[0]);
+          }
+          if (!color) continue;
+          red += color[0] * alpha;
+          green += color[1] * alpha;
+          blue += color[2] * alpha;
+          thick += alpha;
+        }
+        if (thick > 0) put(dx, dy, [red / thick, green / thick, blue / thick], thick / 4);
       }
+    }
+  });
+  const saturnMoons = [[25, 17, 0.4, '#ffe9cf'], [31, 29, 2.6, '#ffb46e'], [37, 47, 4.4, '#cfd6ff']];
+
+  function drawSaturnMoons(painter, time, front) {
+    const { x, y } = targets.ringedPlanet;
+    for (const [radius, seconds, begin, tone] of saturnMoons) {
+      const angle = begin + time / seconds * tau;
+      if (Math.sin(angle) > 0 !== front) continue;
+      const [px, py] = ringPoint(x, y, radius, radius * ringOpen, angle);
+      pixel(painter, px, py, tone, 1);
+      pixel(painter, px + 1, py, tone, 0.45);
     }
   }
 
-  const planets = layer((painter) => {
-    const saturn = targets.ringedPlanet;
-    for (let ring = 4; ring >= 1; ring--) {
-      painter.globalAlpha = 0.045;
-      drawEllipsePixels(painter, saturn.x, saturn.y, (12 + ring * 2) * saturnScale, (12 + ring) * saturnScale, '#d091b6');
+  // ---- The blue planet, wrapped in a map with land, ice and clouds. On its night side, somebody has the lights on.
+  const planetRadius = 8;
+  const planetMap = (() => {
+    const [wide, tall] = [96, 48];
+    const ground = new Float32Array(wide * tall);
+    const cloud = new Float32Array(wide * tall);
+    const spots = (x, y, z, size) => smokeNoise(x * size + z * size * 0.7 + 50, y * size + z * size * 0.9 + 50);
+    for (let row = 0; row < tall; row++) {
+      const north = (row + 0.5) / tall * Math.PI;
+      for (let column = 0; column < wide; column++) {
+        const east = column / wide * tau;
+        const [x, y, z] = [Math.sin(north) * Math.cos(east), Math.cos(north), Math.sin(north) * Math.sin(east)];
+        ground[row * wide + column] = spots(x, y, z, 1.7) + Math.max(0, Math.abs(y) - 0.8) * 2;
+        cloud[row * wide + column] = spots(x * 1.2 + 9, y * 2.6, z * 1.2 + 4, 2.1);
+      }
     }
-    drawRings(painter, saturn.x, saturn.y, false);
-    radialPixels(painter, saturn.x, saturn.y, 10 * saturnScale, ['#58487b', '#88588e', '#ab6498', '#c77f9f', '#e39aab', '#f6b8b6', '#ffdbba'], (dx, dy, d) => {
-      const bend = (dy + dx * 0.14 + dx * dx * 0.025) / saturnScale;
-      const band = Math.sin(bend * 1.02) * 0.61 + Math.sin(bend * 2.15) * 0.34;
-      const shade = 4.75 - (dx + dy * 0.75) / (5.5 * saturnScale) + band - Math.max(0, d / saturnScale - 8) * 0.48;
-      return shade;
-    });
-    drawRings(painter, saturn.x, saturn.y, true);
-    const aqua = targets.aquaPlanet;
-    drawEllipsePixels(painter, aqua.x, aqua.y, 8, 8, '#394f8e');
-    radialPixels(painter, aqua.x, aqua.y, 6, ['#354278', '#3b5794', '#3e76ae', '#5a9ac1', '#8ac6da', '#b6ebdf', '#d1f4e7'], (dx, dy, d) => {
-      return 3.9 - (dx + dy * 0.81) / 3.4 + Math.cos(dy * 1.58 + dx * 0.35) * 0.62 + (noise(34 + dx / 1.8, 10 + dy / 1.8) - 0.5) * 2.7 - Math.max(0, d - 4.5) * 0.27;
-    });
+    return { wide, tall, ground, cloud };
+  })();
+  const planetColors = {
+    sea: ['#16224f', '#1f4488', '#2f74ba', '#5ab0dc', '#a4e4f2'].map(hexToRgb), land: ['#1a2a44', '#2c6058', '#58a074', '#a8c98a', '#f0eab8'].map(hexToRgb),
+    ice: ['#33406e', '#7f9cc8', '#c4def0', '#f0fbff', '#ffffff'].map(hexToRgb), light: hexToRgb('#ffcf7a'), air: hexToRgb('#8fe0ff'),
+  };
+  const drawBluePlanet = slowPicture(23, 23, 0.16, (put, time) => {
+    const { wide, tall, ground, cloud } = planetMap;
+    for (let dy = -11; dy <= 11; dy++) {
+      for (let dx = -11; dx <= 11; dx++) {
+        const [x, y] = [dx / (planetRadius + 0.3), dy / (planetRadius + 0.3)];
+        const square = x * x + y * y;
+        const towards = (-x * 0.8 - y * 0.45) / Math.sqrt(square || 1);
+        if (square > 1) {
+          const out = Math.sqrt(square) - 1;
+          if (out < 0.3) put(dx, dy, planetColors.air, (1 - out / 0.3) * clamp(0.32 + towards * 0.4, 0.06, 0.7));
+          continue;
+        }
+        const deep = Math.sqrt(1 - square);
+        const [tiltX, tiltY] = [x * 0.93 + y * 0.37, y * 0.93 - x * 0.37];
+        const row = clamp(Math.floor(Math.acos(clamp(tiltY, -1, 1)) / Math.PI * tall), 0, tall - 1);
+        const read = (field, speed) => field[row * wide + ((Math.floor((Math.atan2(tiltX, deep) + time * speed) / tau * wide) % wide) + wide) % wide];
+        const lit = -x * 0.86 - y * 0.4 + deep * 0.3;
+        const height = read(ground, 0.05);
+        const palette = read(cloud, 0.075) > 0.57 || height > 0.78 ? planetColors.ice : height > 0.52 ? planetColors.land : planetColors.sea;
+        const level = clamp(Math.floor(lit * 3.9 + 1.1 + dither(dx + 12, dy + 12) * 0.7), 0, 4);
+        const town = level === 0 && square < 0.8 && palette === planetColors.land && gridNoise(Math.floor((Math.atan2(tiltX, deep) + time * 0.05) / tau * wide), row) > 0.68;
+        put(dx, dy, town ? planetColors.light : palette[level], 1);
+      }
+    }
   });
 
-  function spiralPoint(x, y, rotation, radius, phase) {
-    const dx = Math.cos(phase + rotation) * radius;
-    const dy = Math.sin(phase + rotation) * radius * 0.42;
-    return [x + dx - dy * 0.34, y + dy + dx * 0.063];
+  function drawLittleMoon(painter, time, front) {
+    const angle = time / 21 * tau;
+    if (Math.sin(angle) > 0 !== front) return;
+    const { x, y } = targets.aquaPlanet;
+    const [px, py] = [x + Math.cos(angle) * 14, y + Math.sin(angle) * 4 - Math.cos(angle) * 4];
+    pixel(painter, px, py, '#f2eefc', 1);
+    pixel(painter, px + 1, py, '#a7a2c8', 1);
+    pixel(painter, px, py + 1, '#8d88b4', 1);
   }
 
-  const galaxyCloud = layer((painter) => {
-    const { x, y } = targets.galaxy;
-    for (let dy = -13; dy <= 13; dy++) {
-      for (let dx = -24; dx <= 24; dx++) {
-        const d = Math.hypot(dx / 1.95, (dy - dx * 0.06) * 0.92);
-        const cloud = Math.max(0, 1 - d / 13) ** 2.15;
-        const bright = (noise(42 + dx / 3.4, 81 + dy / 2.4) + 0.29) * cloud;
-        pixel(painter, x + dx, y + dy, dy < 0 ? '#96a6ff' : '#d89fe9', bright * 0.79);
+  // ---- A whole galaxy, turning slowly. Click it, and one of its stars explodes and outshines all the others.
+  const galaxyLean = -0.42;
+  const galaxyColors = { core: hexToRgb('#fff3dc'), warm: hexToRgb('#f3bfd6'), arm: hexToRgb('#9db4ff'), edge: hexToRgb('#6c62d0'), knot: hexToRgb('#ff9fd2') };
+  const galaxySpots = (() => {
+    const found = [];
+    const [leanCos, leanSin] = [Math.cos(galaxyLean), Math.sin(galaxyLean)];
+    for (let dy = -21; dy <= 21; dy++) {
+      for (let dx = -28; dx <= 28; dx++) {
+        const a = dx * leanCos + dy * leanSin;
+        const b = (dy * leanCos - dx * leanSin) / 0.42;
+        const radius = Math.hypot(a, b);
+        if (radius < 29) found.push([dx, dy, radius, Math.atan2(b, a), Math.hypot(a, b * 0.62)]);
       }
     }
-    for (let arm = 0; arm < 2; arm++) {
-      for (let angle = 0.3; angle < 6.2; angle += 0.095) {
-        const [px, py] = spiralPoint(x, y, arm * Math.PI - 0.15, 1 + angle * 2.9, angle);
-        pixel(painter, px, py, arm ? '#b3b9ff' : '#e9b7ed', (1 - angle / 7) * 0.84);
-        if (random() < 0.33) pixel(painter, px + random() * 2, py + 1, '#c9d7ff', 0.48);
-      }
+    return found;
+  })();
+  let galaxySpin = 0;
+  const drawGalaxy = slowPicture(57, 43, 0.16, (put, time) => {
+    const event = reactions.get('galaxy');
+    galaxySpin += event ? 0.05 : 0.0045;
+    for (const [dx, dy, radius, angle, round] of galaxySpots) {
+      const turned = angle + galaxySpin;
+      const winding = turned - Math.log(radius + 1.6) * 2.5;
+      const arm = (0.5 + 0.5 * Math.cos(winding * 2)) ** 2.2;
+      const grain = smoothNoise(Math.cos(turned) * radius * 0.5 + 50, Math.sin(turned) * radius * 0.5 + 50);
+      const lane = (0.5 + 0.5 * Math.cos(winding * 2 - 1.1)) ** 5;
+      const body = Math.exp(-radius / 13) * (0.2 + arm * 1.5 * (0.45 + grain)) * clamp((29 - radius) / 8, 0, 1);
+      const core = Math.exp(-((round / 3.3) ** 1.5)) * 1.3;
+      const light = core + body * (1 - lane * 0.45);
+      const alpha = Math.floor(clamp(light * 1.5, 0, 1) * 9 + dither(dx + 28, dy + 20) * 0.9) / 9;
+      if (alpha <= 0) continue;
+      const knot = arm > 0.72 && radius > 6 && gridNoise(Math.floor(Math.cos(turned) * radius * 0.55 + 40), Math.floor(Math.sin(turned) * radius * 0.55 + 40)) > 0.8;
+      const color = knot ? galaxyColors.knot : core > 0.5 ? galaxyColors.core : radius < 8 ? galaxyColors.warm : radius < 20 ? galaxyColors.arm : galaxyColors.edge;
+      put(dx, dy, color, alpha);
     }
-    starCross(painter, x, y, '#d3bcff', 2, 0.88);
   });
 
-  function cometTrail(painter, x, y, extent, intensity, phase, lean = -0.36) {
-    for (let tick = extent; tick >= 1; tick--) {
-      const flow = 0.80 + Math.sin(tick * 0.31 + phase) ** 2 * 0.20;
-      const weight = (1 - tick / extent) ** 1.62 * intensity * flow;
-      const tx = x + tick;
-      const ty = y + tick * lean + Math.sin(tick * 0.16) * tick * 0.015;
-      pixel(painter, tx, ty, tick < 7 ? '#d4f5f9' : '#83deed', weight * 0.84);
-      if (tick % 2 === 0) pixel(painter, tx, ty + 1, '#a8a2f9', weight * 0.53);
-      if (tick % 3 === 0) pixel(painter, tx, ty - 2, '#65a7e3', weight * 0.38);
+  // ---- The comet. It comes in from the right, is caught by the black hole, whips round it faster and faster, and is
+  // thrown out behind the mountains.
+  const cometRoute = [[478, 62], [420, 58], [352, 57], [286, 58], [232, 58], [190, 55], [160, 62], [146, 81], [153, 101], [174, 113], [204, 122], [232, 138], [252, 156]];
+  const cometTrip = (() => {
+    const points = [];
+    let clock = 0;
+    let last = null;
+    for (let i = 0; i <= 1500; i++) {
+      const [x, y] = alongCurve(cometRoute, i / 1500);
+      if (last) clock += Math.hypot(x - last[0], y - last[1]) / (3.4 + 13 * bell((Math.hypot(x - hole.x, y - hole.y) - 20) / 30));
+      points.push([clock, x, y]);
+      last = [x, y];
     }
+    return points;
+  })();
+  const cometSeconds = cometTrip[cometTrip.length - 1][0];
+  const cometPause = 45;
+  const cometFadeTime = 2.15;
+  let cometHiddenUntil = -Infinity;
+
+  function cometAt(time) {
+    const clock = (time + 22) % (cometSeconds + cometPause);
+    if (clock >= cometSeconds) return null;
+    let [low, high] = [0, cometTrip.length - 1];
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (cometTrip[middle][0] > clock) high = middle;
+      else low = middle;
+    }
+    const [from, ax, ay] = cometTrip[low];
+    const [to, bx, by] = cometTrip[high];
+    const at = (clock - from) / (to - from || 1);
+    const speed = Math.hypot(bx - ax, by - ay) / (to - from || 1);
+    const length = Math.hypot(bx - ax, by - ay) || 1;
+    return { x: mix(ax, bx, at), y: mix(ay, by, at), way: [(bx - ax) / length, (by - ay) / length], speed, name: 'COMET' };
+  }
+
+  function cometOpacity(time) {
+    return smoothstep((time - cometHiddenUntil) / cometFadeTime);
+  }
+
+  // Two tails, like a real one: a straight blue one of gas, blown away from the sun, and a curved one of dust, which is
+  // left behind along the way. Close to the black hole both are dragged towards it.
+  function drawComet(painter, comet, size, intensity, time) {
+    const { x, y, way } = comet;
+    const [awayX, awayY] = [0.83, -0.56];
+    const reach = Math.round(size * (1 + Math.min(1, comet.speed / 16) * 0.5));
+    const drag = (px, py) => {
+      const distance = Math.hypot(px - hole.x, py - hole.y);
+      const pull = clamp((44 - distance) / 90, 0, 0.32);
+      return [mix(px, hole.x, pull), mix(py, hole.y, pull)];
+    };
+    const near = Math.hypot(x - hole.x, y - hole.y) < 60;
+    for (let tick = reach; tick >= 1; tick--) {
+      const flow = 0.78 + Math.sin(tick * 0.31 - time * 2.2) ** 2 * 0.22;
+      const weight = (1 - tick / reach) ** 1.5 * intensity * flow;
+      let gasTail = [x + awayX * tick, y + awayY * tick + Math.sin(tick * 0.2 - time) * tick * 0.012];
+      let dustTail = [x + awayX * tick * 0.66 - way[0] * tick * 0.3, y + awayY * tick * 0.66 - way[1] * tick * 0.3];
+      if (near) [gasTail, dustTail] = [drag(...gasTail), drag(...dustTail)];
+      pixel(painter, ...gasTail, tick < 8 ? '#d4f5f9' : '#7fd4f4', weight * 0.85);
+      if (tick % 3 === 0) pixel(painter, gasTail[0], gasTail[1] - 1, '#6fa4f0', weight * 0.4);
+      if (tick < reach * 0.8) {
+        pixel(painter, ...dustTail, tick < 8 ? '#fff4d8' : '#ffd2a6', weight * 0.75);
+        pixel(painter, dustTail[0], dustTail[1] + 1, '#e2a3c0', weight * 0.42);
+        if (tick % 2) pixel(painter, dustTail[0], dustTail[1] + 2, '#b58ad8', weight * 0.24);
+      }
+    }
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pixel(painter, x + dx, y + dy, '#a9f3ee', intensity * 0.8);
     starCross(painter, x, y, '#91eff1', 2, intensity);
   }
 
-  const singularity = targets.blackHole;
-  const accretionTilt = -0.21;
-  const accretionCos = Math.cos(accretionTilt);
-  const accretionSin = Math.sin(accretionTilt);
-
-  function accretionPoint(radius, height, angle) {
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * height;
-    return [singularity.x + x * accretionCos - y * accretionSin,
-      singularity.y + x * accretionSin + y * accretionCos];
-  }
-
-  const accretionBands = [
-    [10.3, 2.6, '#fff2cc', 0.94], [11.5, 3.0, '#ffcc94', 0.92],
-    [12.6, 3.2, '#e59083', 0.76], [14.2, 3.7, '#bf6687', 0.70],
-    [15.8, 4.1, '#9870bb', 0.64], [17.4, 4.6, '#7990c9', 0.51],
-    [19.6, 5.2, '#686eab', 0.39],
-  ];
-
-  function drawAccretionBands(painter, nearSide) {
-    const from = nearSide ? 0 : Math.PI;
-    for (const [radius, height, color, alpha] of accretionBands) {
-      for (let angle = from; angle <= from + Math.PI; angle += 0.047) {
-        const glint = 0.52 + 0.35 * Math.cos(angle + 0.58) ** 2 + 0.13 * Math.sin(angle * 5 + radius);
-        const [x, y] = accretionPoint(radius, height, angle);
-        pixel(painter, x, y, color, alpha * glint * (nearSide ? 1 : 0.8));
-      }
-    }
-  }
-
-  const blackHoleDisk = layer((painter) => {
-    const { x, y } = singularity;
-    for (let dy = -21; dy <= 21; dy++) {
-      for (let dx = -29; dx <= 29; dx++) {
-        const along = dy * accretionCos - dx * accretionSin;
-        const haze = bell(dx / 13.2) * bell(along / 4.6) * 0.26;
-        const lens = bell(Math.hypot(dx, dy) / 11.4) * 0.22;
-        pixel(painter, x + dx, y + dy, dx < 0 ? '#685496' : '#ad6a99', haze + lens);
-      }
-    }
-    drawAccretionBands(painter, false);
-    painter.globalAlpha = 1;
-    drawEllipsePixels(painter, x, y, 8.4, 8.6, '#070512');
-    // The far side of the disk appears above the shadow through gravitational lensing.
-    for (let angle = Math.PI + 0.2; angle <= tau - 0.10; angle += 0.068) {
-      const [innerX, innerY] = accretionPoint(8.3, 8.6, angle);
-      const [outerX, outerY] = accretionPoint(9.4, 9.8, angle);
-      const glint = 0.46 + 0.46 * Math.sin((angle - Math.PI) * 0.81) ** 2;
-      pixel(painter, outerX, outerY, '#996eac', glint * 0.66);
-      pixel(painter, innerX, innerY, '#ffb088', glint);
-    }
-    for (let angle = 0.48; angle < 2.64; angle += 0.091) {
-      const [rimX, rimY] = accretionPoint(8.3, 8.6, angle);
-      pixel(painter, rimX, rimY, '#725289', Math.sin(angle) * 0.65);
-    }
-    drawAccretionBands(painter, true);
-    painter.globalAlpha = 1;
-  });
-
-  const infallingGrains = Array.from({ length: 45 }, (_, index) => {
-    const grainRandom = hash(index + 715, 62);
-    return {
-      phase: hash(index + 112, 88), angle: hash(index + 202, 388) * tau,
-      radius: 15 + grainRandom * 15, squeeze: 0.54 + grainRandom * 0.28,
-      speed: 0.125 + hash(index + 501, 33) * 0.10,
-      tint: ['#a6a2df', '#d68fac', '#7f9ce4', '#fed6a9'][index % 4],
-    };
-  });
-  let lastAccretionTime;
-  let accretionClock = 0;
-
-  function accretionSpeed(time, pointer) {
-    const hovered = Number.isFinite(pointer?.activeAt) && closeTo(pointer.x, pointer.y, singularity, 21);
-    const event = reactions.get('blackHole');
-    const clickBoost = event ? clamp(1 - (time - event.start) / event.duration, 0, 1) : 0;
-    return 1 + (hovered ? 1.45 : 0) + clickBoost * 3.2;
-  }
-
-  function drawBlackHole(painter, time, pointer) {
-    const speed = accretionSpeed(time, pointer);
-    accretionClock += clamp(time - (lastAccretionTime ?? time), 0, 0.14) * speed;
-    lastAccretionTime = time;
-    painter.globalAlpha = 1;
-    painter.drawImage(blackHoleDisk, 0, 0);
-    const gain = clamp((speed - 1) / 3, 0, 1);
-    for (const grain of infallingGrains) {
-      const phase = (grain.phase + accretionClock * grain.speed) % 1;
-      const intensity = Math.sin(phase * Math.PI) ** 0.88 * (0.48 + gain * 0.35);
-      const streak = 2 + Number(gain > 0.35) + Number(gain > 0.65);
-      for (let tick = streak - 1; tick >= 0; tick--) {
-        const tail = phase - tick * (0.009 + gain * 0.010);
-        if (tail < 0) continue;
-        const radius = mix(grain.radius + gain * 3, 3, tail ** 1.14);
-        const angle = grain.angle + tail * (5.8 + tail * 3.5);
-        const [x, y] = accretionPoint(radius, radius * grain.squeeze, angle);
-        if (closeTo(x, y, singularity, 8.05)) continue;
-        const clingingLight = radius < 13 ? '#ffdca8' : grain.tint;
-        pixel(painter, x, y, clingingLight, intensity / (1 + tick * 0.90));
-      }
-    }
-  }
-
   const stationDuration = 29;
-  const stationPause = 7.5;
+  const stationPause = 52;
   const stationTilt = -Math.PI / 4;
   const stationCos = Math.cos(stationTilt);
   const stationSin = Math.sin(stationTilt);
@@ -984,8 +1557,7 @@ function createCelestialSky() {
   }
 
   const hazes = [
-    { x: 23, y: 124, width: 88, tone: '#b37fd0', phase: 0 },
-    { x: 215, y: 117, width: 81, tone: '#d99bcf', phase: 0.55 },
+    { x: 23, y: 128, width: 88, tone: '#b37fd0', phase: 0 },
     { x: 330, y: 130, width: 139, tone: '#dc91d4', phase: 1.5 },
   ].map((cloud) => ({
     ...cloud,
@@ -995,30 +1567,25 @@ function createCelestialSky() {
     }),
   }));
 
+  // ---- What can be pointed at and clicked, and what it does.
   const reactions = new Map();
-  const comet = targets.comet;
-  const cometFadeTime = 2.15;
-  let cometHiddenUntil = -Infinity;
-
-  function cometOpacity(time) {
-    return smoothstep((time - cometHiddenUntil) / cometFadeTime);
-  }
+  const durations = { moon: 3.5, ringedPlanet: 17, aquaPlanet: 6.4, galaxy: 7, comet: 2.35, blackHole: 12, iss: 1.9, seasonStars: 6, plough: 6 };
 
   function hit(x, y, time) {
     const station = issAt(time);
-    if (station && overStation(x, y, station)) return { id: 'iss', ...station };
-    if (closeTo(x, y, singularity, 19)) return { id: 'blackHole', ...singularity };
-    if (closeTo(x, y, targets.moon, 20)) return { id: 'moon', ...targets.moon };
+    if (station && overStation(x, y, station)) return { id: 'iss', name: 'SPACE STATION', ...station };
+    const comet = cometAt(time);
+    if (comet && cometOpacity(time) > 0.5 && closeTo(x, y, comet, 7)) return { id: 'comet', ...comet };
+    if (overDisk(x, y)) return { id: 'blackHole', ...hole };
+    if (closeTo(x, y, targets.moon, moonRadius + 2)) return { id: 'moon', ...targets.moon };
     const ring = targets.ringedPlanet;
-    if (((x - ring.x) / (24 * saturnScale)) ** 2 + ((y - ring.y + (x - ring.x) * 0.21) / (12 * saturnScale)) ** 2 <= 1) return { id: 'ringedPlanet', ...ring };
-    if (closeTo(x, y, targets.aquaPlanet, 8)) return { id: 'aquaPlanet', ...targets.aquaPlanet };
-    if (((x - targets.galaxy.x) / 15) ** 2 + ((y - targets.galaxy.y) / 8) ** 2 <= 1) return { id: 'galaxy', ...targets.galaxy };
-    if (closeTo(x, y, comet, 9)) return { id: 'comet', ...comet };
+    if (((x - ring.x) / 24) ** 2 + ((y - ring.y + (x - ring.x) * 0.3) / 11) ** 2 <= 1) return { id: 'ringedPlanet', ...ring };
+    if (closeTo(x, y, targets.aquaPlanet, planetRadius + 2)) return { id: 'aquaPlanet', ...targets.aquaPlanet };
+    const away = [x - targets.galaxy.x, y - targets.galaxy.y + (x - targets.galaxy.x) * 0.42];
+    if ((away[0] / 21) ** 2 + (away[1] / 11) ** 2 <= 1) return { id: 'galaxy', ...targets.galaxy };
     if (starlight() < 0.25) return undefined;
-    for (const constellation of constellations) {
-      if (constellation.nodes.some(([nx, ny]) => closeTo(x, y, { x: nx, y: ny }, 5))) {
-        return { id: constellation.id, ...targets[constellation.id] };
-      }
+    for (const { id, name, x: left, y: top, stars: points } of constellations()) {
+      if (points.some(([px, py]) => closeTo(x, y, { x: left + px, y: top + py }, 5))) return { id, name, x: left + (id === 'plough' ? 17 : 15), y: top + (id === 'plough' ? 8 : 18) };
     }
     for (const star of signatureStars) {
       if (closeTo(x, y, star, 4)) return star;
@@ -1026,11 +1593,12 @@ function createCelestialSky() {
     return stars.find((star) => closeTo(x, y, star, 1.55));
   }
 
-  const durations = { moon: 3.5, ringedPlanet: 2.9, aquaPlanet: 3.6, galaxy: 2.85, comet: 2.35, blackHole: 3.8, iss: 1.9, constellation: 4.4, southernConstellation: 4.4 };
-
   function click(x, y, time) {
     const object = hit(x, y, time);
     if (!object) return false;
+    // The long stories are not started again half-way through.
+    const running = reactions.get(object.id);
+    if (running && running.duration > 5 && time - running.start < running.duration) return true;
     if (reactions.size >= 16) reactions.delete(reactions.keys().next().value);
     const duration = durations[object.id] || 1.25;
     reactions.set(object.id, { ...object, start: time, duration });
@@ -1048,89 +1616,148 @@ function createCelestialSky() {
   }
 
   function drawConstellations(painter, time, hovered, shine) {
-    for (const constellation of constellations) {
-      const event = reactions.get(constellation.id);
+    for (const { id, name, x: left, y: top, stars: points, links, tone } of constellations()) {
+      const event = reactions.get(id);
       const elapsed = event ? time - event.start : 0;
-      const focus = hovered === constellation.id;
-      const strength = event ? Math.min(1, (event.duration - elapsed) / 0.7) : 0;
-      constellation.links.forEach(([a, b], index) => {
-        const [x, y] = constellation.nodes[a];
-        const [tx, ty] = constellation.nodes[b];
-        const progress = event ? clamp(elapsed * 2.65 - index * 0.36, 0, 1) : 0;
-        if (focus) pixelSegment(painter, x, y, tx, ty, constellation.tone, 0.29, 2);
-        if (progress > 0) pixelSegment(painter, x, y, mix(x, tx, progress), mix(y, ty, progress), constellation.tone, strength * 0.65);
-        if (progress > 0 && progress < 1) starCross(painter, mix(x, tx, progress), mix(y, ty, progress), constellation.tone, 2, strength);
+      const focus = hovered === id;
+      const strength = event ? Math.min(1, (event.duration - elapsed) / 0.9) : 0;
+      links.forEach(([a, b], index) => {
+        const [x, y] = [left + points[a][0], top + points[a][1]];
+        const [tx, ty] = [left + points[b][0], top + points[b][1]];
+        const progress = event ? clamp(elapsed * 2.4 - index * 0.36, 0, 1) : 0;
+        if (focus) pixelSegment(painter, x, y, tx, ty, tone, 0.32, 2);
+        if (progress > 0) pixelSegment(painter, x, y, mix(x, tx, progress), mix(y, ty, progress), tone, strength * 0.65);
+        if (progress > 0 && progress < 1) starCross(painter, mix(x, tx, progress), mix(y, ty, progress), tone, 2, strength);
       });
-      constellation.nodes.forEach(([x, y], i) => {
+      points.forEach(([x, y, own], i) => {
         const pulse = Math.sin(time * 1.65 + i * 1.1) ** 2;
-        starCross(painter, x, y, constellation.tone, i === 2 || focus ? 2 : 1, Math.min(1, 0.48 + pulse * 0.21 + strength * 0.31) * shine);
+        starCross(painter, left + x, top + y, own || tone, own || focus ? 2 : 1, Math.min(1, 0.62 + pulse * 0.2 + strength * 0.3) * shine);
       });
+      if (event) drawSkyName(painter, name, left + (id === 'plough' ? 17 : 9), top + (id === 'plough' ? 17 : 33), tone, strength * clamp((elapsed - 1.6) * 1.5, 0, 1));
     }
   }
 
   function drawMoonReaction(painter, event, progress) {
     const { x, y } = event;
     const strength = Math.sin(progress * Math.PI);
-    const shadowX = x + mix(-31, 32, progress);
-    for (let dy = -18; dy <= 18; dy++) {
-      for (let dx = -18; dx <= 18; dx++) {
-        const edge = Math.hypot(dx, dy);
-        const shadow = Math.hypot(x + dx - shadowX, dy + 3);
-        if (edge <= 18.15 && shadow < 18) {
-          const rim = edge > 16 ? '#ed97d7' : '#71558d';
-          pixel(painter, x + dx, y + dy, rim, strength * (0.27 + clamp((18 - shadow) / 7, 0, 1) * 0.56));
-        }
+    // The earth's shadow slides across, and the light that leaks round the earth turns the moon copper red.
+    const shadowX = x + mix(-46, 46, progress);
+    for (let dy = -moonRadius; dy <= moonRadius; dy++) {
+      for (let dx = -moonRadius; dx <= moonRadius; dx++) {
+        if (Math.hypot(dx, dy) > moonRadius + 0.35) continue;
+        const deep = clamp((30 - Math.hypot(x + dx - shadowX, dy + 4)) / 9, 0, 1);
+        const step = Math.floor(deep * 5 + dither(x + dx, y + dy)) / 5;
+        if (step > 0) pixel(painter, x + dx, y + dy, step > 0.7 ? '#8a2f3c' : '#c4604e', strength * step * 0.72);
       }
     }
-    halo(painter, x, y, 19 + progress * 22, '#f6b8dd', strength * 0.69, progress * 0.54);
-    if (progress > 0.16) halo(painter, x, y, 19 + (progress - 0.16) * 20, '#a69cf4', strength * 0.44, -progress * 0.35);
+    halo(painter, x, y, moonRadius + 1 + progress * 24, '#ffc0b0', strength * 0.69, progress * 0.54);
+    if (progress > 0.16) halo(painter, x, y, moonRadius + 1 + (progress - 0.16) * 20, '#a69cf4', strength * 0.44, -progress * 0.35);
   }
 
-  function drawOrbit(painter, event, progress, aqua) {
-    const fade = Math.min(1, progress * 8, (1 - progress) * 4);
-    const satellites = aqua ? 2 : 3;
-    const orbitTone = aqua ? '#8cf2e8' : '#ffd2df';
-    for (let i = 0; i < satellites; i++) {
-      const rotation = (aqua ? -1 : 1) * progress * tau * (1.6 + i * 0.19) + i * tau / satellites;
-      const radius = aqua ? 11 + i * 5 : (18 + i * 4.5) * saturnScale;
-      const height = aqua ? 8 + i * 2 : (6 + i * 1.6) * saturnScale;
-      const length = aqua ? 0.77 : 1.65;
-      for (let tail = 0; tail < 24; tail++) {
-        const direction = aqua ? 1 : -1;
-        const angle = rotation + direction * tail / 24 * length;
-        const [px, py] = ringPoint(event.x, event.y, radius, height, angle);
-        pixel(painter, px, py, orbitTone, (1 - tail / 24) * fade * 0.64);
+  // Click Saturn: a wormhole opens beside it, and a little ring-shaped ship flies in. It comes out at the black hole,
+  // swings round it, and heads for home.
+  const gates = [{ x: 297, y: 66 }, { x: 229, y: 63 }];
+  const shipOut = [[352, 70], [340, 62], [324, 60], [310, 63], [300, 65], [297, 66]];
+  const shipHome = [[229, 63], [221, 60], [204, 60], [182, 59], [160, 63], [146, 76], [148, 96], [166, 108], [190, 111], [212, 104], [228, 92], [238, 76], [243, 60], [245, 44]];
+
+  function drawGate(painter, { x, y }, open, time, seed) {
+    const radius = 6.4 * open;
+    if (radius < 0.8) return;
+    for (let dy = -7; dy <= 7; dy++) {
+      for (let dx = -7; dx <= 7; dx++) {
+        const away = Math.hypot(dx, dy) / radius;
+        if (away > 1.12) continue;
+        // Inside is another sky, squeezed into a ball.
+        const swell = 1 / (1.25 - Math.min(1, away) ** 2);
+        const cloud = smokeNoise(dx * swell * 0.22 + seed + time * 0.12, dy * swell * 0.22 + seed);
+        const star = gridNoise(Math.floor(dx * swell * 1.1 + time * 1.6) + seed * 7, Math.floor(dy * swell * 1.1)) > 0.86;
+        const tone = away > 0.88 ? '#e8f4ff' : star ? '#ffffff' : cloud > 0.58 ? '#ffb27a' : cloud > 0.5 ? '#c86aa8' : cloud > 0.42 ? '#5a4fc0' : '#1c1c58';
+        pixel(painter, x + dx, y + dy, tone, away > 1 ? 0.35 : away > 0.88 ? 0.85 : 1);
       }
-      const [x, y] = ringPoint(event.x, event.y, radius, height, rotation);
-      starCross(painter, x, y, orbitTone, aqua ? 1 : 2, fade);
+    }
+    halo(painter, x, y, radius + 2, '#9fd0ff', 0.4 * open, time * 0.8);
+  }
+
+  function drawShip(painter, x, y, size, time) {
+    if (size < 0.2) return;
+    pixel(painter, x, y, '#ffffff', size);
+    if (size < 0.5) return;
+    const radius = 3.6 * size;
+    for (let i = 0; i < 12; i++) {
+      const angle = time * 2.4 + i / 12 * tau;
+      pixel(painter, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.86, i % 3 ? '#c3cbdc' : '#ffffff', 1);
+    }
+    for (const side of [-1, 1]) pixel(painter, x + Math.cos(time * 2.4) * side * 1.6, y + Math.sin(time * 2.4) * side * 1.4, '#8b96b4', 1);
+    pixel(painter, x + 1, y, '#7f8aa8', 1);
+  }
+
+  function drawExpedition(painter, event, time) {
+    const age = time - event.start;
+    const open = (from, to) => guestEase(clamp(Math.min((age - from) / 1.1, (to - age) / 1.1), 0, 1));
+    drawGate(painter, gates[0], open(0.3, 7.4), time, 3);
+    drawGate(painter, gates[1], open(3.9, 9.6), time, 11);
+    if (age > 1 && age < 5.2) {
+      const way = (age - 1) / 4.2;
+      const [x, y] = alongCurve(shipOut, way ** 1.2);
+      drawShip(painter, x, y, Math.min(1, way * 6, (1 - way) * 5), time);
+    }
+    if (age > 5 && age < 5.8) starCross(painter, gates[age < 5.4 ? 0 : 1].x, gates[age < 5.4 ? 0 : 1].y, '#d8ecff', 6, 1 - Math.abs(age - 5.4) * 2);
+    if (age > 5.6 && age < 16.6) {
+      const way = (age - 5.6) / 11;
+      // It is fastest where it is closest to the hole.
+      const [x, y] = alongCurve(shipHome, way - Math.sin(way * tau) * 0.09);
+      const [bx, by] = alongCurve(shipHome, way - 0.015 - Math.sin((way - 0.015) * tau) * 0.09);
+      for (let i = 1; i < 9; i++) pixel(painter, x + (bx - x) * i * 0.8, y + (by - y) * i * 0.8, '#8fd0ff', (1 - i / 9) * 0.5);
+      drawShip(painter, x, y, Math.min(1, way * 7), time);
     }
   }
 
-  function drawGalaxyReaction(painter, event, progress) {
-    const tone = ['#c6b3ff', '#8ddbf4', '#f0bfee'];
-    const fade = Math.sin(progress * Math.PI) ** 0.7;
-    for (let arm = 0; arm < 3; arm++) {
-      for (let dot = 0; dot < 26; dot++) {
-        const radius = 5 + dot * 0.69 + progress * 8;
-        const phase = dot / 26 * 2.7 - progress * 5.4;
-        const [x, y] = spiralPoint(event.x, event.y, arm * tau / 3, radius, phase);
-        pixel(painter, x, y, tone[arm], fade * (1 - dot / 37));
-        if (dot % 9 === 0) starCross(painter, x, y, tone[arm], 1, fade * 0.58);
+  // Click the blue planet and somebody there answers with a lantern: four short and two short, which is HI in Morse code.
+  const morseHi = [0.6, 1.05, 1.5, 1.95, 3.1, 3.55];
+
+  function drawAnswer(painter, event, time) {
+    const age = time - event.start;
+    const flash = morseHi.reduce((most, at) => Math.max(most, clamp(Math.min((age - at) / 0.05, (at + 0.3 - age) / 0.1), 0, 1)), 0);
+    const [x, y] = [event.x + 4, event.y + 3];
+    if (flash > 0) {
+      for (const [radius, alpha] of [[9, 0.1], [6, 0.18], [3, 0.35]]) {
+        painter.globalAlpha = alpha * flash;
+        drawEllipsePixels(painter, x, y, radius, radius, '#ffc96a');
       }
+      starCross(painter, x, y, '#ffd98a', 5, flash);
     }
-    starCross(painter, event.x, event.y, '#e7caff', 3, fade);
+    drawSkyName(painter, 'HI', event.x, event.y + 15, '#ffe0a0', clamp(Math.min(age - 3.9, 6.3 - age), 0, 1));
   }
 
-  function drawCometReaction(painter, event, progress) {
+  function drawSupernova(painter, event, time) {
+    const age = time - event.start;
+    const [x, y] = [event.x - 11, event.y - 1];
+    const bright = age < 0.5 ? (age / 0.5) ** 2 : Math.exp(-(age - 0.5) / 1.7);
+    painter.globalCompositeOperation = 'lighter';
+    for (const [radius, alpha] of [[17, 0.07], [12, 0.12], [8, 0.2], [4, 0.4]]) {
+      painter.globalAlpha = alpha * bright;
+      drawEllipsePixels(painter, x, y, radius, radius, age < 0.7 ? '#dff0ff' : '#a9b8ff');
+    }
+    painter.globalCompositeOperation = 'source-over';
+    starCross(painter, x, y, '#e8f4ff', Math.round(2 + bright * 10), Math.min(1, bright * 1.4));
+    if (age > 0.6) {
+      const grown = (age - 0.6) / 6.4;
+      const fade = (1 - grown) ** 1.2;
+      for (let i = 0; i < 64; i++) {
+        const angle = i / 64 * tau;
+        const radius = 2 + Math.sqrt(grown) * 15 * (0.9 + gridNoise(i, 8) * 0.2);
+        pixel(painter, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius * 0.85, ['#ff9fd2', '#9fe6ff', '#ffe0b0'][i % 3], fade * (0.4 + gridNoise(i, 4) * 0.6));
+      }
+    }
+  }
+
+  function drawCometReaction(painter, event, progress, time) {
     const fade = (1 - progress) ** 0.83;
-    for (let fragment = 0; fragment < 3; fragment++) {
-      const x = event.x - progress * (28 + fragment * 10);
-      const y = event.y + progress * (6 + fragment * 13);
-      cometTrail(painter, x, y, 13 + 7 * (2 - fragment), fade * (1 - fragment * 0.16), progress * 3 + fragment, -0.2 - fragment * 0.23);
-      if (progress > 0.12) {
-        const spark = fragment * 1.8 + progress * 5;
-        pixel(painter, x + 4 + progress * 9, y + Math.sin(spark) * 4, '#aedadf', fade * 0.74);
-      }
+    for (let fragment = 0; fragment < 4; fragment++) {
+      const spread = (fragment - 1.5) * progress * 15;
+      const x = event.x + event.way[0] * progress * (30 - fragment * 4) - event.way[1] * spread;
+      const y = event.y + event.way[1] * progress * (30 - fragment * 4) + event.way[0] * spread;
+      drawComet(painter, { ...event, x, y }, 20 - fragment * 3, fade * (1 - fragment * 0.12), time);
     }
   }
 
@@ -1144,11 +1771,16 @@ function createCelestialSky() {
     }
   }
 
+  // What the mouse has been resting on, and since when, for its name and for the telescope on the mountain.
+  const looking = { id: null, since: 0, at: null };
+
   function draw(painter, time, pointer) {
     for (const [id, effect] of reactions) {
       if (time - effect.start >= effect.duration) reactions.delete(id);
     }
-    const hover = time - pointer.activeAt < 1.8 ? hit(pointer.x, pointer.y, time) : undefined;
+    const hover = time - pointer.activeAt < 6 && isSkyAt(pointer.x, pointer.y) ? hit(pointer.x, pointer.y, time) : undefined;
+    if (hover?.id !== looking.id) Object.assign(looking, { id: hover?.id, since: time });
+    looking.at = hover || null;
     painter.globalAlpha = 1;
     const shine = starlight();
     painter.drawImage(atmosphere.canvas, 0, 0);
@@ -1156,65 +1788,90 @@ function createCelestialSky() {
     painter.drawImage(starDust, 0, 0);
     drawAurora();
 
-    for (let i = 0; shine > 0 && i < stars.length; i += 3) {
-      const star = stars[i];
-      const pulse = Math.sin(time * (0.65 + i % 5 * 0.17) + star.phase) ** 4;
-      pixel(painter, star.x, star.y, star.tone, (0.04 + pulse * 0.32) * (star.x < VIEW.left + 42 ? 0.6 : 1) * shine);
-    }
-    for (const dust of driftingDust) {
-      const x = dustLeft + (dust.x + time * dust.speed) % dustWidth;
-      const y = bandCenter(x) + dust.offset + Math.sin(time * 0.38 + dust.phase) * 2.8;
-      const fadeAtEdges = clamp(Math.min(x - dustLeft, VIEW.right - x) / 30, 0, 1);
-      const gleam = (0.17 + Math.sin(time * 1.17 + dust.phase) ** 4 * 0.46) * fadeAtEdges * shine;
-      pixel(painter, x, y, dust.tone, gleam);
-      pixel(painter, x - 1, y + 1, dust.tone, gleam * 0.24);
+    if (shine > 0) {
+      for (let i = 0; i < stars.length; i += 3) {
+        const star = stars[i];
+        const pulse = Math.sin(time * (0.65 + i % 5 * 0.17) + star.phase) ** 4;
+        pixel(painter, star.x, star.y, '#ffffff', pulse * 0.42 * shine);
+      }
+      drawDriftingStars(painter, time, shine);
     }
     for (const cloud of hazes) {
       const drift = Math.sin(time * 0.043 + cloud.phase) * 13;
       for (const [x, y, width, alpha] of cloud.wisps) {
-        painter.globalAlpha = alpha;
+        painter.globalAlpha = alpha * 0.7;
         painter.fillStyle = lightColor(cloud.tone, '#ffe2d6', '#ffffff', '#ffd0a0');
         painter.fillRect(Math.round(cloud.x + x + drift), cloud.y + y, width, 1);
       }
     }
     painter.globalAlpha = 1;
-    painter.drawImage(galaxyCloud, 0, 0);
-    drawBlackHole(painter, time, pointer);
-    shapeMoon();
-    painter.globalAlpha = 0.25 + 0.75 * moonNow.lit;
-    painter.drawImage(moonGlow, 0, 0);
-    painter.globalAlpha = 1;
-    painter.drawImage(moonDisk.canvas, 0, 0);
-    painter.drawImage(planets, 0, 0);
-    for (const star of signatureStars) {
-      const pulse = Math.sin(time * 1.5 + star.phase) ** 2;
-      const focus = hover?.id === star.id ? 0.12 : 0;
-      if (shine > 0) starCross(painter, star.x, star.y, star.tone, star.size, (0.65 + pulse * 0.22 + focus) * shine);
+    drawGalaxy(painter, targets.galaxy.x, targets.galaxy.y, time);
+
+    const meal = reactions.get('blackHole');
+    if (meal) {
+      if (!meal.fed && time - meal.start > feastAt) {
+        meal.fed = true;
+        feed(1.6);
+        spaceWave.started = time;
+      }
+      drawDoomedStar(painter, meal, time, false);
+      drawBeams(painter, meal, time);
     }
-    if (shine > 0) drawConstellations(painter, time, hover?.id, shine);
-    const cometAlpha = cometOpacity(time);
-    if (cometAlpha > 0) cometTrail(painter, comet.x, comet.y, 37, cometAlpha * (0.86 + Math.sin(time * 1.43) * 0.05), -time * 2.2);
+    drawBlackHole(painter, time, pointer);
+    if (meal) drawDoomedStar(painter, meal, time, true);
+
+    shapeMoon();
+    painter.globalCompositeOperation = 'lighter';
+    painter.globalAlpha = (0.25 + 0.75 * moonNow.lit) * (1 - light.day * 0.75 - light.dawn * 0.45 - light.sunset * 0.35) * (1 - eclipse.dark);
+    painter.drawImage(moonGlow, 0, 0);
+    painter.globalCompositeOperation = 'source-over';
+    // During an eclipse the moon is busy somewhere else.
+    const eclipseAge = time - eclipse.started;
+    painter.globalAlpha = eclipseAge < eclipseSeconds ? 1 - clamp(Math.min(eclipseAge, eclipseSeconds - eclipseAge) / 1.2, 0, 1) : 1;
+    painter.drawImage(moonDisk.canvas, 0, 0);
+    drawSaturnMoons(painter, time, false);
+    painter.globalAlpha = 1;
+    drawSaturn(painter, targets.ringedPlanet.x, targets.ringedPlanet.y, time);
+    drawSaturnMoons(painter, time, true);
+    drawLittleMoon(painter, time, false);
+    painter.globalAlpha = 1;
+    drawBluePlanet(painter, targets.aquaPlanet.x, targets.aquaPlanet.y, time);
+    drawLittleMoon(painter, time, true);
+    if (shine > 0) {
+      for (const star of signatureStars) {
+        const pulse = Math.sin(time * 1.5 + star.phase) ** 2;
+        const focus = hover?.id === star.id ? 0.12 : 0;
+        starCross(painter, star.x, star.y, star.tone, star.size, (0.65 + pulse * 0.22 + focus) * shine);
+      }
+      drawConstellations(painter, time, hover?.id, shine);
+    }
+    const comet = cometAt(time);
+    const cometAlpha = cometOpacity(time) * Math.max(0.35, shine);
+    if (comet && cometAlpha > 0) drawComet(painter, comet, 34, cometAlpha, time);
 
     if (hover && !reactions.has(hover.id)) {
       const shimmer = 0.31 + Math.sin(time * 3.7) * 0.11;
-      if (hover.id === 'moon') halo(painter, hover.x, hover.y, 21.5, '#edd0ef', shimmer, time * 0.2);
-      if (hover.id === 'galaxy') halo(painter, hover.x, hover.y, 19, '#a9bbf6', shimmer * 0.42, time * 0.36);
-      if (hover.id === 'aquaPlanet') halo(painter, hover.x, hover.y, 8.5, '#abe6f4', shimmer * 0.76, time * 0.5);
+      if (hover.id === 'moon') halo(painter, hover.x, hover.y, moonRadius + 3.5, '#edd0ef', shimmer, time * 0.2);
+      if (hover.id === 'aquaPlanet') halo(painter, hover.x, hover.y, planetRadius + 3.5, '#abe6f4', shimmer * 0.76, time * 0.5);
       if (hover.id === 'ringedPlanet') {
-        const [x, y] = ringPoint(hover.x, hover.y, 23 * saturnScale, 7.6 * saturnScale, time * 1.63);
+        const [x, y] = ringPoint(hover.x, hover.y, 22, 22 * ringOpen, time * 1.63);
         starCross(painter, x, y, '#ffe3d6', 2, shimmer * 1.7);
       }
-      if (hover.id === 'comet' && cometAlpha > 0) starCross(painter, comet.x, comet.y, '#acf9f9', 3, 0.95 * cometAlpha);
       if (hover.id.startsWith('star-')) starCross(painter, hover.x, hover.y, hover.tone, 1, shimmer + 0.34);
+    }
+    // Rest the mouse on something for a moment to read its name.
+    if (hover?.name && !reactions.has(hover.id)) {
+      const below = { blackHole: 27, moon: 23, ringedPlanet: 14, aquaPlanet: 13, galaxy: 15, comet: 7, iss: 17, seasonStars: 15, plough: 9 }[hover.id];
+      drawSkyName(painter, hover.name, hover.x - (hover.id === 'seasonStars' ? 6 : 0), hover.y + below, '#f2e9ff', clamp((time - looking.since - 0.5) * 2, 0, 0.9));
     }
 
     for (const [id, event] of reactions) {
       const progress = clamp((time - event.start) / event.duration, 0, 1);
       if (id === 'moon') drawMoonReaction(painter, event, progress);
-      else if (id === 'ringedPlanet') drawOrbit(painter, event, progress, false);
-      else if (id === 'aquaPlanet') drawOrbit(painter, event, progress, true);
-      else if (id === 'galaxy') drawGalaxyReaction(painter, event, progress);
-      else if (id === 'comet') drawCometReaction(painter, event, progress);
+      else if (id === 'ringedPlanet') drawExpedition(painter, event, time);
+      else if (id === 'aquaPlanet') drawAnswer(painter, event, time);
+      else if (id === 'galaxy') drawSupernova(painter, event, time);
+      else if (id === 'comet') drawCometReaction(painter, event, progress, time);
       else if (event.tone) drawStarReaction(painter, event, progress);
     }
     // Daylight lies over everything in space, so the planets turn pale like the real moon does.
@@ -1226,6 +1883,7 @@ function createCelestialSky() {
     }
     const station = issAt(time);
     if (station) drawStation(painter, station, time, hover?.id === 'iss');
+    drawSpaceWave(painter);
     painter.globalAlpha = 1;
   }
 
@@ -1233,7 +1891,7 @@ function createCelestialSky() {
     return hit(x, y, time)?.id;
   }
 
-  return { draw, click, targets, targetAt, issAt, accretionSpeed, cometOpacity };
+  return { draw, click, targets, targetAt, looking, feed };
 }
 
 
@@ -4617,6 +5275,7 @@ const HEIGHT = 270;
 const VIEW = { left: 104, top: 54, width: 352, height: 198, right: 456, bottom: 252 };
 const WATERLINE = 184;
 const MOUNTAIN_SHIFT = WATERLINE - 166;
+const RAIL_Y = WATERLINE - 17; // the railway along the far shore
 const CABIN_SCALE = 1.23;
 const canvas = document.querySelector('#scene');
 let ctx = canvas.getContext('2d', { alpha: false });
@@ -4690,6 +5349,11 @@ const music = { heard: 0, bass: 0, usual: 0, beat: 0, beatAt: -Infinity, since: 
 const study = { stage: null, until: 0 };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
+
+// Click the sun and the moon slides in front of it. dark is how far the world has gone dim, from 0 to 1, and side is how
+// far the moon still has to go.
+const eclipse = { started: -Infinity, dark: 0, side: 27 };
+const eclipseSeconds = 16;
 
 // Clicking the moon swaps day and night, with the sunrise or the sunset played fast in between. The swap lasts until
 // the clock itself arrives at that same light, and from then on the lake follows the clock again.
@@ -4844,7 +5508,7 @@ function updateLight() {
   const blend = from === to ? 0 : Math.round((hour - start) / (end - start) * 96) / 96;
   light.windows = byHour([[0, 1], [1, 1], [1.02, 0], [5.7, 0], [5.72, 1], [7.5, 1], [8.1, 0], [15.8, 0], [16.2, 1], [24, 1]], hour);
   light.lantern = byHour([[0, 1], [7.1, 1], [7.4, 0], [16.1, 0], [16.3, 1], [24, 1]], hour);
-  light.windows = Math.max(light.windows, clamp((weather.rain + weather.snow * 0.8 - 0.4) * 2, 0, 1));
+  light.windows = Math.max(light.windows, eclipse.dark, clamp((weather.rain + weather.snow * 0.8 - 0.4) * 2, 0, 1));
   const key = `${from} ${to} ${blend}`;
   if (key === light.key) return;
   Object.assign(light, { from, to, mix: blend, key });
@@ -4912,26 +5576,31 @@ const litLake = litLayer(Object.fromEntries(phases.map((phase) => [phase, layer(
   paintGradient(painter, WATERLINE, HEIGHT, [184, 194, 219, 250, 270].map((y, i) => [y, hexToRgb(lakeColors[phase][i])]), 1.5);
 })])));
 
-const scenery = layer((painter) => {
+const farShore = layer((painter) => {
   painter.translate(0, MOUNTAIN_SHIFT);
-  drawMountains(painter);
+  drawFarShore(painter);
 });
+const mountains = sculptMountains();
+const farScenery = (phase, shore) => layer((painter) => {
+  painter.drawImage(mountains[phase], 0, 0);
+  drawBridge(painter, phase);
+  painter.drawImage(shore, 0, 0);
+});
+const scenery = farScenery('night', farShore);
 
 function brightness(r, g, b) {
   return r * 0.3 + g * 0.59 + b * 0.11;
 }
 
 // The trees on the far shore are greener than the mountains, which is how they are told apart.
-const farColors = {
-  dawn: [['#6d6a96', '#9a86ab', '#d6a3a9', '#ffdcc0'], ['#5c6381', '#7c7a8c', '#a08f95']],
-  day: [['#6489aa', '#84a7bf', '#aec8d3', '#f3f7f4'], ['#4b7c70', '#6a987c', '#92b78c']],
-  sunset: [['#4d3d69', '#7a4e77', '#bd6c73', '#ffb880'], ['#4a3a55', '#6b4a5c', '#96605c']],
+const shoreColors = {
+  dawn: ['#5c6381', '#7c7a8c', '#a08f95'], day: ['#4b7c70', '#6a987c', '#92b78c'], sunset: ['#4a3a55', '#6b4a5c', '#96605c'],
 };
 const litScenery = litLayer({
   night: scenery,
-  ...Object.fromEntries(Object.entries(farColors).map(([phase, [mountain, shore]]) => [phase, recolor(scenery, (r, g, b) => (
-    g - r >= 11 ? ramp(shore, (brightness(r, g, b) - 55) / 35) : ramp(mountain, (brightness(r, g, b) - 44) / 58)
-  ))])),
+  ...Object.fromEntries(Object.entries(shoreColors).map(([phase, shore]) => [phase, farScenery(phase, recolor(farShore, (r, g, b) => (
+    ramp(shore, (brightness(r, g, b) - 55) / 35)
+  )))])),
 });
 
 const cabinX = (x) => Math.round(417 + (x - 417) * CABIN_SCALE);
@@ -5017,7 +5686,7 @@ const waves = Array.from({ length: 310 }, () => {
 const skyGlints = [
   { x: heavens.targets.moon.x, moon: true, color: '#d9bcdd', count: 65, reach: 74, intensity: 0.38, spread: 47 },
   { x: heavens.targets.aquaPlanet.x, color: '#71c4c6', count: 36, reach: 59, intensity: 0.16, spread: 44 },
-  { x: heavens.targets.galaxy.x, color: '#b799e0', count: 38, reach: 63, intensity: 0.17, spread: 56 },
+  { x: heavens.targets.blackHole.x, color: '#ffb066', count: 64, reach: 60, intensity: 0.34, spread: 40 },
   { x: 0, sun: true, color: '#ffe2b0', count: 80, reach: 66, intensity: 0.62, spread: 34 },
 ].flatMap((light) => Array.from({ length: light.count }, () => ({
   ...light, depth: random() ** 1.52, offset: random() + random() - 1,
@@ -5243,16 +5912,134 @@ function sunPosition() {
   return hour >= 9 && hour <= 15.2 ? { x: mix(199, 290, (hour - 9) / 6.2), y: 20 } : null;
 }
 
+// The glow is a soft ball of dots, painted once in the colours of each time of day.
+const sunGlowShape = layer((painter) => {
+  const image = painter.createImageData(WIDTH, HEIGHT);
+  for (let dy = -70; dy <= 70; dy++) {
+    for (let dx = -70; dx <= 70; dx++) {
+      const away = Math.hypot(dx, dy) / 70;
+      if (away >= 1) continue;
+      const glow = (1 - away) ** 2.4 * 0.75;
+      image.data.set([255, 255, 255, clamp(Math.floor(glow * 22 + dither(dx + 80, dy + 80)) / 22, 0, 1) * 255], ((135 + dy) * WIDTH + 240 + dx) * 4);
+    }
+  }
+  painter.putImageData(image, 0, 0);
+});
+const litSunGlow = litLayer(Object.fromEntries(Object.entries({ night: '#ff8a50', dawn: '#ffe0b0', day: '#fffbe6', sunset: '#ffb060' })
+  .map(([phase, color]) => [phase, recolor(sunGlowShape, () => hexToRgb(color))])));
+
+function overSun(x, y) {
+  const sun = sunPosition();
+  return Boolean(sun) && sun.y > 40 && sun.y < 150 && Math.hypot(x - sun.x, y - sun.y) < 13;
+}
+
+function updateEclipse() {
+  const age = time - eclipse.started;
+  if (age < 0 || age > eclipseSeconds) {
+    eclipse.dark = 0;
+    eclipse.side = 27;
+    return;
+  }
+  // It lingers in the middle, so the dark lasts a few seconds.
+  const way = 1 - age / eclipseSeconds * 2;
+  eclipse.side = 27 * Math.sign(way) * Math.abs(way) ** 2.2;
+  eclipse.dark = guestEase(clamp((15 - Math.abs(eclipse.side)) / 13, 0, 1));
+}
+
 function drawSun() {
+  updateEclipse();
   const sun = sunPosition();
   if (!sun || sun.y < 30) return;
-  for (const [radius, alpha] of [[58, 0.05], [42, 0.07], [30, 0.1], [21, 0.16], [15, 0.26]]) {
-    ctx.globalAlpha = alpha;
-    drawEllipsePixels(ctx, sun.x, sun.y, radius, radius, lightColor('#ffb070', '#ffe9c8', '#ffffff', '#ffb65e'));
+  const [x, y] = [Math.round(sun.x), Math.round(sun.y)];
+  const clear = 1 - clamp(weather.rain + weather.snow + weather.fog, 0, 1);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 1 - eclipse.dark * 0.7;
+  ctx.drawImage(litSunGlow.canvas, 170, 65, 141, 141, x - 70, y - 70, 141, 141);
+  // Long rays that turn slowly.
+  ctx.fillStyle = lightColor('#ff9a5a', '#fff0cc', '#ffffff', '#ffc97a');
+  for (let ray = 0; ray < 11; ray++) {
+    const angle = ray / 11 * Math.PI * 2 + time * 0.012 + Math.sin(ray * 2.3) * 0.2;
+    const reach = 62 + Math.sin(time * 0.21 + ray * 1.9) * 26;
+    for (let step = 17; step < reach; step += 1.5) {
+      ctx.globalAlpha = 0.16 * (1 - step / reach) * clear * (1 - eclipse.dark);
+      const size = 1 + Math.floor(step / 24);
+      ctx.fillRect(Math.round(x + Math.cos(angle) * step), Math.round(y + Math.sin(angle) * step), size, size);
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  // The disk is yellow at the top and redder below, where its light comes through more air.
+  const bands = [
+    lightColor('#ffd08a', '#fff8e0', '#ffffff', '#fff0b8'), lightColor('#ffb06a', '#fff0c8', '#fffdf0', '#ffdc8c'),
+    lightColor('#ff8f56', '#ffe0a8', '#fff8dc', '#ffb962'), lightColor('#f2704e', '#ffc894', '#fff0c4', '#ff8f50'),
+  ];
+  for (let row = -11; row <= 11; row++) {
+    const half = Math.floor(Math.sqrt(11.4 ** 2 - row * row));
+    for (let dx = -half; dx <= half; dx++) {
+      ctx.fillStyle = bands[clamp(Math.floor((row + 11) / 23 * 3.6 + dither(x + dx, y + row) - 0.3), 0, 3)];
+      ctx.fillRect(x + dx, y + row, 1, 1);
+    }
+  }
+  if (time - eclipse.started < eclipseSeconds) drawEclipsedSun(x, y);
+}
+
+function drawEclipsedSun(x, y) {
+  const total = clamp((3.4 - Math.abs(eclipse.side)) / 2, 0, 1);
+  // The corona, which is always there but can only be seen now.
+  if (total > 0) {
+    for (let i = 0; i < 150; i++) {
+      const angle = i / 150 * Math.PI * 2;
+      const reach = 15 + (smoothNoise(Math.cos(angle) * 2.4 + 30, Math.sin(angle) * 2.4 + 30 + time * 0.03) ** 2) * 46;
+      for (let step = 11; step < reach; step++) {
+        ctx.globalAlpha = total * (1 - (step - 11) / (reach - 11)) ** 1.4 * 0.8;
+        ctx.fillStyle = step < 14 ? '#fff6ee' : i % 3 ? '#dfe4ff' : '#ffd9e0';
+        ctx.fillRect(Math.round(x + Math.cos(angle) * step), Math.round(y + Math.sin(angle) * step), 1, 1);
+      }
+    }
   }
   ctx.globalAlpha = 1;
-  drawEllipsePixels(ctx, sun.x, sun.y, 10.4, 10.4, lightColor('#ff9a5a', '#ffd9a0', '#fff6d8', '#ff9d52'));
-  drawEllipsePixels(ctx, sun.x - 1, sun.y - 1, 8.4, 8.4, lightColor('#ffb878', '#fff0cc', '#ffffff', '#ffc56e'));
+  ctx.fillStyle = eclipse.dark > 0.9 ? '#120d26' : lightColor('#1c1638', '#a88bb0', '#7fb4cc', '#8a4468');
+  const cover = Math.round(x + eclipse.side);
+  for (let row = -12; row <= 12; row++) {
+    const half = Math.floor(Math.sqrt(12.3 ** 2 - row * row));
+    const edge = Math.abs(row) > 11 ? 0 : Math.floor(Math.sqrt(11.4 ** 2 - row * row)) + (total > 0 ? 1 : 0);
+    const left = Math.max(cover - half, x - edge);
+    const right = Math.min(cover + half, x + edge);
+    if (right >= left) ctx.fillRect(left, y + row, right - left + 1, 1);
+  }
+  // The last bead of sunlight shines like a diamond on a ring.
+  const bead = clamp(1 - Math.abs(Math.abs(eclipse.side) - 2.6) / 1.5, 0, 1);
+  if (bead > 0) {
+    const at = x - Math.sign(eclipse.side) * 11;
+    ctx.fillStyle = '#ffffff';
+    for (const [radius, alpha] of [[8, 0.16], [5, 0.3], [3, 0.6]]) {
+      ctx.globalAlpha = alpha * bead;
+      drawEllipsePixels(ctx, at, y - 2, radius, radius, '#fffaf0');
+    }
+    ctx.globalAlpha = bead;
+    ctx.fillRect(at - 12, y - 2, 25, 1);
+    ctx.fillRect(at, y - 14, 1, 25);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The world goes dim, except close around the sun, and the lamps are lit.
+function drawEclipseShade() {
+  if (eclipse.dark < 0.01) return;
+  const sun = sunPosition();
+  if (!sun) return;
+  const shade = ctx.createRadialGradient(sun.x, sun.y, 14, sun.x, sun.y, 130);
+  shade.addColorStop(0, 'rgba(14,14,48,0)');
+  shade.addColorStop(0.35, 'rgba(14,14,48,0.45)');
+  shade.addColorStop(1, 'rgba(12,14,46,0.72)');
+  ctx.globalAlpha = eclipse.dark;
+  ctx.fillStyle = shade;
+  ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  ctx.globalAlpha = eclipse.dark * 0.8;
+  ctx.drawImage(lanternGlow, 0, 0);
+  ctx.drawImage(windowGlow, 0, 0);
+  drawTrailLamps(eclipse.dark, 140); // not the lowest ones, where the rider stands in front
+  ctx.globalAlpha = 1;
 }
 
 // The real meteor showers: [month, day of the peak, how many nights either side, seconds between shooting stars at the peak].
@@ -5287,16 +6074,37 @@ function addShowerMeteor() {
   const x = VIEW.left + 10 + random() * (VIEW.width - 20);
   const y = VIEW.top + 4 + random() * 62;
   const [dx, dy] = [x - 300, y - (VIEW.top - 46)];
-  const length = Math.hypot(dx, dy);
   const bright = random() < 0.22;
   meteors.push({
-    x, y, started: time, speed: (60 + random() * 50) * (bright ? 1.35 : 1), way: [dx / length, dy / length], bright,
+    started: time, speed: (60 + random() * 50) * (bright ? 1.35 : 1), bright, ...meteorPath(x, y, [dx, dy], 180),
     color: ['#ffe3c9', '#d8f0ff', '#e2ffd9', '#ffd9ec'][Math.floor(random() * 4)],
   });
 }
 
+// The way of a shooting star, one point for every pixel it travels. The black hole pulls it off its course, and one that
+// comes too close never gets away.
+function meteorPath(x, y, way, length) {
+  const hole = heavens.targets.blackHole;
+  const size = Math.hypot(...way);
+  let [dx, dy] = [way[0] / size, way[1] / size];
+  const path = [];
+  while (path.length < length) {
+    path.push([x, y]);
+    const [toX, toY] = [hole.x - x, hole.y - y];
+    const away = Math.hypot(toX, toY);
+    if (away < 11) return { path, eaten: true };
+    const pull = away < 66 ? 24 / away ** 3 * (1 - away / 66) : 0;
+    dx += toX * pull;
+    dy += toY * pull;
+    const speed = Math.hypot(dx, dy);
+    x += dx /= speed;
+    y += dy /= speed;
+  }
+  return { path, eaten: false };
+}
+
 function addMeteor(x, y) {
-  if (meteors.length < 5) meteors.push({ x, y, started: time, speed: 44 + random() * 36 });
+  if (meteors.length < 5) meteors.push({ started: time, speed: 44 + random() * 36, ...meteorPath(x, y, [1, 0.39], 105) });
 }
 
 function drawMeteors() {
@@ -5315,10 +6123,15 @@ function drawMeteors() {
     const age = time - meteor.started;
     const head = age * meteor.speed;
     const tail = Math.min(meteor.bright ? 52 : 29, 5 + head * 0.64);
-    const [dx, dy] = meteor.way || [1, 0.39];
+    // Something fell into the black hole, so it burns brighter for a while.
+    if (meteor.eaten && head > meteor.path.length) {
+      meteor.eaten = false;
+      heavens.feed(0.55);
+    }
     for (let step = 0; step < tail; step++) {
-      const x = Math.floor(meteor.x + (head - step) * dx);
-      const y = Math.floor(meteor.y + (head - step) * dy);
+      const point = meteor.path[Math.floor(head - step)];
+      if (!point) continue;
+      const [x, y] = point.map(Math.floor);
       ctx.globalAlpha = (1 - step / tail) ** 1.5 * Math.min(1, (1.18 - age) * 3);
       ctx.fillStyle = step < 3 ? meteor.color || '#ffe3c9' : '#d3add0';
       ctx.fillRect(x, y, 1, meteor.bright && step < 12 ? 2 : 1);
@@ -5630,30 +6443,111 @@ function cloudColors() {
   ];
 }
 
-const clouds = Array.from({ length: 6 }, (_, index) => {
-  const cloudRandom = seededRandom(9127 + index * 331);
-  const width = 26 + cloudRandom() * 26;
-  const count = 5 + Math.floor(width / 9);
-  return {
-    x: index * 72 + cloudRandom() * 24, y: VIEW.top + 16 + [4, 38, 14, 52, 24, 44][index], speed: 1.5 + (index % 2) * 0.12,
-    puffs: Array.from({ length: count }, (_, i) => {
-      const along = i / (count - 1) * 2 - 1;
-      return [along * width / 2, -cloudRandom() * 3, 3 + (1 - Math.abs(along)) * 6 + cloudRandom() * 2.5];
-    }),
-  };
-});
+// The big clouds are heaps of balls. Each pixel belongs to the ball that is nearest to us, and is lit by where on that
+// ball it lies. Drawn once for every time of day.
+const puffTones = {
+  night: ['#1c2048', '#252a56', '#303566', '#414679', '#575b91'], dawn: ['#a08bb6', '#c49fbd', '#e9b8bd', '#ffd6c6', '#fff1e2'],
+  day: ['#98c0d6', '#b6d5e4', '#d6e9f0', '#f0f7f9', '#ffffff'], sunset: ['#6d4a80', '#9a5a84', '#d17480', '#ff9f78', '#ffd79c'],
+};
+
+// balls are [x, y, how near, radius]. fade says how much a row of the picture melts into the air, from 0 to 1.
+function paintBalls(balls, wide, fade = () => 0) {
+  const nearest = new Float32Array(WIDTH * HEIGHT).fill(-Infinity);
+  const spots = new Map();
+  for (const [cx, cy, near, radius] of balls) {
+    for (let y = Math.max(0, Math.ceil(cy - radius)); y <= Math.min(HEIGHT - 1, cy + radius); y++) {
+      for (let x = Math.ceil(cx - radius); x <= cx + radius; x++) {
+        const [nx, ny] = [(x - cx) / radius, (y - cy) / radius];
+        const square = 1 - nx * nx - ny * ny;
+        if (square < 0) continue;
+        const nz = Math.sqrt(square);
+        const at = y * WIDTH + ((x % wide) + wide) % wide;
+        if (near + nz * radius <= nearest[at]) continue;
+        nearest[at] = near + nz * radius;
+        spots.set(at, [nx, ny, nz]);
+      }
+    }
+  }
+  return litLayer(Object.fromEntries(phases.map((phase) => [phase, layer((painter) => {
+    const image = painter.createImageData(WIDTH, HEIGHT);
+    const tones = puffTones[phase].map(hexToRgb);
+    const { sun } = mountainLooks[phase];
+    const [lx, ly, lz] = sun.map((value) => value / Math.hypot(...sun));
+    for (const [at, [nx, ny, nz]] of spots) {
+      const [x, y] = [at % WIDTH, Math.floor(at / WIDTH)];
+      const light = clamp((nx * lx - ny * ly + nz * lz) * 0.75 + 0.3, 0, 1) * (1.1 - fade(y) * 0.5);
+      const level = clamp(Math.floor(light * 5 + dither(x, y) * 0.5 - 0.2), 0, 4);
+      image.data.set([...tones[level], 255 * (1 - fade(y))], at * 4);
+    }
+    painter.putImageData(image, 0, 0);
+  })])));
+}
+
+function heapBalls(rand, x, base, width, tall, size = 1) {
+  const balls = [];
+  const count = Math.max(3, Math.round(width / 5 / size));
+  for (let i = 0; i < count; i++) {
+    const along = (i + 0.5) / count * 2 - 1;
+    const top = tall * (1 - along * along) ** 0.8 * (0.55 + 0.6 * rand());
+    for (let up = 0; up <= top; up += 6 * size) {
+      const radius = (6.5 + 5 * rand()) * (1 - 0.35 * up / tall) * size;
+      const [px, py] = [x + along * width / 2 + (rand() - 0.5) * 8 * size, base - up];
+      balls.push([px, py, rand() * 7 * size - up * 0.05, radius]);
+      if (rand() > 0.75) continue;
+      for (let bump = 0; bump < 3; bump++) {
+        const angle = -Math.PI * (0.1 + 0.8 * rand());
+        balls.push([px + Math.cos(angle) * radius * 0.8, py + Math.sin(angle) * radius * 0.8, rand() * 7 * size + radius * 0.4, radius * (0.35 + 0.25 * rand())]);
+      }
+    }
+  }
+  return balls;
+}
+
+// Towers of cloud far behind the mountains.
+const cloudBank = (() => {
+  const rand = seededRandom(77);
+  const heaps = [[60, 158, 90, 46], [150, 160, 70, 34], [206, 158, 96, 62], [285, 160, 80, 50], [370, 160, 110, 64], [440, 162, 60, 36]];
+  return paintBalls(heaps.flatMap((heap) => heapBalls(rand, ...heap)), WIDTH, (y) => clamp((y - 116) / 46, 0, 0.8));
+})();
+
+function drawCloudBank() {
+  const amount = byLight({ night: 0, dawn: 0.9, day: 1, sunset: 0.95 }) * (1 - eclipse.dark);
+  if (amount < 0.02) return;
+  // Low sun, low clouds: that leaves room for it to shine over them.
+  const sink = Math.round((light.dawn + light.sunset) * 17);
+  const drift = Math.floor(time * 0.3) % WIDTH;
+  ctx.globalAlpha = amount;
+  for (const x of [drift, drift - WIDTH]) ctx.drawImage(cloudBank.canvas, x, sink);
+  // The sun shines through them.
+  const sun = sunPosition();
+  if (sun && sun.y >= 30) {
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.55 * (1 - light.day) * (1 - eclipse.dark);
+    ctx.drawImage(litSunGlow.canvas, 170, 65, 141, 141, Math.round(sun.x) - 70, Math.round(sun.y) - 70, 141, 141);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The small clouds drift past in front. They are kept side by side on one sheet.
+const clouds = Array.from({ length: 5 }, (_, index) => ({
+  x: index * 100 + seededRandom(9127 + index * 331)() * 24, y: VIEW.top + [62, 47, 72, 55, 66][index], speed: 1.5 + (index % 2) * 0.12,
+}));
+const cloudSheet = paintBalls(clouds.flatMap((_, index) => {
+  const rand = seededRandom(3301 + index * 77);
+  return heapBalls(rand, 80 + index % 3 * 160, 60 + Math.floor(index / 3) * 120, 24 + rand() * 22, 5 + rand() * 6, 0.5);
+}), WIDTH);
 
 function drawClouds() {
-  const amount = byLight({ night: 0, dawn: 0.7, day: 0.94, sunset: 0.8 });
+  const amount = byLight({ night: 0, dawn: 0.7, day: 0.94, sunset: 0.8 }) * (1 - eclipse.dark);
   if (amount < 0.02) return;
-  const colors = cloudColors();
   // The others thin out while one of them is putting on a show.
   const show = time - cloudShow.started;
   ctx.globalAlpha = amount * (1 - 0.6 * clamp(Math.min(show, cloudShowSeconds - show), 0, 1));
-  for (const cloud of clouds) {
-    const x = VIEW.left - 40 + (cloud.x + time * cloud.speed) % (VIEW.width + 80);
-    drawPuffs(ctx, cloud.puffs, x, cloud.y, colors, cloud.y + 1);
-  }
+  clouds.forEach((cloud, index) => {
+    const x = VIEW.left - 80 + (cloud.x + time * cloud.speed) % (VIEW.width + 160);
+    ctx.drawImage(cloudSheet.canvas, index % 3 * 160, Math.floor(index / 3) * 120, 160, 62, Math.round(x) - 80, cloud.y - 60, 160, 62);
+  });
   ctx.globalAlpha = 1;
 }
 
@@ -7008,6 +7902,450 @@ function drawAuroraOnLake() {
   ctx.globalAlpha = 1;
 }
 
+// ---- Life on the mountains: a wave that lifts them, an observatory, a path with lanterns, a night train, a waterfall,
+// and somebody who has been asleep for a very long time.
+// The wave from the black hole also reaches the mountains, and for a moment they roll like water.
+const spaceWave = { started: -Infinity, speed: 74, rings: 0 };
+
+function mountainLift(x) {
+  const age = time - spaceWave.started;
+  if (age < 0 || age > 6 || reducedMotion.matches) return 0;
+  const away = Math.hypot(x - 186, 60);
+  let lift = 0;
+  for (let crest = 0; crest < 3; crest++) {
+    const behind = (away - (age - crest * 0.42) * spaceWave.speed) / 15;
+    lift += Math.exp(-behind * behind) * (7 - crest * 1.8);
+  }
+  return Math.round(lift);
+}
+
+function drawMountains() {
+  ctx.globalAlpha = 1;
+  ctx.drawImage(litScenery.canvas, 0, 0);
+  drawSnow(farSnow);
+  const age = time - spaceWave.started;
+  if (age < 0 || age > 6) return;
+  for (let x = VIEW.left; x < VIEW.right; x += 2) {
+    const lift = mountainLift(x);
+    if (lift < 1) continue;
+    ctx.drawImage(litScenery.canvas, x, VIEW.top, 2, WATERLINE - VIEW.top, x, VIEW.top - lift, 2, WATERLINE - VIEW.top);
+    if (weather.cover >= 0.02) ctx.drawImage(farSnow.canvas, x, VIEW.top, 2, WATERLINE - VIEW.top, x, VIEW.top - lift, 2, WATERLINE - VIEW.top);
+  }
+  // Then it arrives at the lake.
+  const due = Math.floor((age - 1.4) / 0.28);
+  if (due > spaceWave.rings && due < 11) {
+    addRipple(mix(VIEW.left + 10, 290, spotNoise(due, 3)), mix(WATERLINE + 8, 238, spotNoise(due, 9)), 0.8);
+    spaceWave.rings = due;
+  }
+  if (age > 5) spaceWave.rings = 0;
+}
+
+function skylineAt(x) {
+  let y = VIEW.top;
+  while (y < WATERLINE && !maskAlpha(sceneryMask, x, y)) y++;
+  return y;
+}
+
+// The observatory. Its telescope follows the mouse: point at something in the night sky, and it lights the way there
+// with a laser, as real observatories do. Click it for a tour.
+const dome = { x: 153, y: skylineAt(153) + 3, aim: -1.2, beam: 0, tour: -Infinity, spot: null };
+const tourStops = ['blackHole', 'moon', 'ringedPlanet', 'aquaPlanet', 'galaxy'];
+const tourSeconds = 2.6;
+const targetSizes = { blackHole: 24, moon: 22, ringedPlanet: 23, aquaPlanet: 12, galaxy: 21, comet: 6, seasonStars: 21, plough: 20 };
+
+function tourStop() {
+  const stop = Math.floor((time - dome.tour) / tourSeconds);
+  return stop >= 0 && stop < tourStops.length ? { id: tourStops[stop], since: time - dome.tour - stop * tourSeconds, ...heavens.targets[tourStops[stop]] } : null;
+}
+
+function drawObservatory(delta) {
+  const stop = tourStop();
+  const watched = heavens.looking.at;
+  const wanted = stop || (watched && time - heavens.looking.since > 0.35 && watched.id !== 'iss' ? watched : null);
+  const x = dome.x;
+  const y = dome.y - mountainLift(dome.x);
+  if (wanted) {
+    const angle = Math.atan2(wanted.y - (y - 3), wanted.x - x);
+    dome.aim += clamp(angle - dome.aim, -delta * 2.4, delta * 2.4);
+    dome.beam = clamp(dome.beam + (Math.abs(angle - dome.aim) < 0.03 ? delta * 3 : -delta * 4), 0, 1);
+    dome.spot = wanted;
+  } else {
+    dome.beam = clamp(dome.beam - delta * 3, 0, 1);
+    if (dome.beam === 0) dome.aim += clamp(-1.35 + Math.sin(time * 0.07) * 0.9 - dome.aim, -delta * 0.12, delta * 0.12);
+  }
+  const wall = lightColor('#565a86', '#e6c2c6', '#eef3f3', '#eaa088');
+  const lit = lightColor('#a7a9d0', '#ffe6d8', '#ffffff', '#ffd0a0');
+  const shade = lightColor('#6a6c9a', '#c99fb0', '#b9ccd6', '#b86a78');
+  const dark = lightColor('#23274a', '#7d6a90', '#6f8ca4', '#5a3a5c');
+  const rect = (color, left, top, width = 1, height = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(left, top, width, height);
+  };
+  // The beam starts at the slit and ends at the edge of what it points at.
+  const night = Math.max(clamp(1 - light.day * 1.6 - light.dawn * 0.6 - light.sunset * 0.4, 0, 1), eclipse.dark) * (1 - clamp(weather.rain + weather.snow + weather.fog, 0, 1));
+  const [slitX, slitY] = [x + Math.cos(dome.aim) * 3.4, y - 3 + Math.sin(dome.aim) * 3.4];
+  if (dome.beam > 0 && dome.spot) {
+    const size = targetSizes[dome.spot.id] || 5;
+    const length = Math.hypot(dome.spot.x - slitX, dome.spot.y - slitY) - size;
+    const reach = length * guestEase(dome.beam);
+    for (let step = 0; step < reach; step++) {
+      const [px, py] = [slitX + Math.cos(dome.aim) * step, slitY + Math.sin(dome.aim) * step];
+      ctx.globalAlpha = night * (0.78 - step / length * 0.4) * (0.85 + 0.15 * Math.sin(step * 0.8 - time * 20));
+      rect('#ffc266', Math.round(px), Math.round(py), 1);
+      ctx.globalAlpha *= 0.28;
+      rect('#ff9a4a', Math.round(px), Math.round(py) + 1, 1);
+      rect('#ff9a4a', Math.round(px), Math.round(py) - 1, 1);
+    }
+    // Four corners around the thing it has found.
+    ctx.globalAlpha = dome.beam * (stop ? 0.95 : 0.6 * night) * (0.75 + 0.25 * Math.sin(time * 4));
+    const [half, high] = [size + 2 - Math.round(dome.beam * 2), Math.min(size, dome.spot.id === 'moon' ? 22 : 17) + 2 - Math.round(dome.beam * 2)];
+    const [cx, cy] = [Math.round(dome.spot.x), Math.round(dome.spot.y)];
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const [px, py] = [cx + sx * half, cy + sy * high];
+      if (py < VIEW.top + 1) continue;
+      rect('#ffd08a', Math.min(px, px - sx * 3), py, 4);
+      rect('#ffd08a', px, Math.min(py, py - sy * 3), 1, 4);
+    }
+    if (stop) drawSkyName(ctx, stop.name, cx, cy + high + 4, '#ffe2b0', clamp(Math.min(stop.since - 0.5, tourSeconds - stop.since) * 4, 0, 1));
+  }
+  ctx.globalAlpha = 1;
+  rect(dark, x - 3, y, 7);
+  rect(wall, x - 3, y - 2, 7, 2);
+  rect(shade, x + 2, y - 2, 2, 2);
+  rect(lit, x - 1, y - 6, 3);
+  rect(lit, x - 2, y - 5, 5);
+  rect(lit, x - 3, y - 4, 7, 2);
+  rect(shade, x + 2, y - 5);
+  rect(shade, x + 2, y - 4, 2, 2);
+  for (let step = 1; step < 4; step++) rect(dark, Math.round(x + Math.cos(dome.aim) * step), Math.round(y - 3 + Math.sin(dome.aim) * step), 1);
+  if (dome.beam > 0) rect('#ffe2a8', Math.round(slitX), Math.round(slitY), 1);
+  ctx.globalAlpha = light.lantern;
+  if (light.lantern > 0) rect('#ffd98a', x - 2, y - 2, 1);
+  ctx.globalAlpha = 1;
+}
+
+// The lantern path. The rider lights it from the bottom to the top every evening, and somebody often walks up.
+const trail = [[208, 171], [196, 167], [184, 163], [194, 158], [199, 153], [188, 150], [174, 147], [179, 141], [186, 137], [176, 133], [165, 130], [169, 125], [162, 121], [156, 118]];
+const trailLamps = Array.from({ length: 27 }, (_, i) => alongCurve(trail, i / 26));
+
+// The lanterns are lit one after the other, from the bottom up.
+function drawTrailLamps(burning, lowest = WATERLINE) {
+  trailLamps.forEach(([x, y], i) => {
+    const on = clamp(burning * 28 - i, 0, 1);
+    if (on <= 0 || y > lowest) return;
+    const flicker = 0.82 + 0.18 * Math.sin(time * 3.1 + i * 2.7) * Math.sin(time * 1.7 + i);
+    const [px, py] = [Math.round(x), Math.round(y) - mountainLift(x)];
+    ctx.globalAlpha = on * 0.16 * flicker;
+    ctx.fillStyle = '#ff9d4a';
+    ctx.fillRect(px - 2, py - 1, 5, 3);
+    ctx.fillRect(px - 1, py - 2, 3, 5);
+    ctx.globalAlpha = on * flicker;
+    ctx.fillStyle = '#ffcf7a';
+    ctx.fillRect(px, py, 1, 1);
+  });
+}
+
+function drawTrail() {
+  const day = 1 - light.night;
+  ctx.fillStyle = lightColor('#4a4c72', '#e8c0b8', '#dfe6e2', '#f0a878');
+  ctx.globalAlpha = 0.26 + day * 0.2;
+  for (let i = 0; i <= 200; i++) {
+    const [x, y] = alongCurve(trail, i / 200);
+    if (i % 5) ctx.fillRect(Math.round(x), Math.round(y) + 1 - mountainLift(x), 1, 1);
+  }
+  const burning = Math.max(byHour([[0, 1], [6.4, 1], [7.4, 0], [16.2, 0], [18.4, 1], [24, 1]], light.hour), eclipse.dark);
+  drawTrailLamps(burning);
+  // The walker carries a lantern of his own.
+  const way = (time + 60) % 210 / 120;
+  if (burning > 0.9 && way < 1) {
+    const [x, y] = alongCurve(trail, way);
+    const [px, py] = [Math.round(x), Math.round(y) - mountainLift(x)];
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillRect(px - 3, py - 3, 7, 6);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#14162c';
+    ctx.fillRect(px, py - 2, 1, 3);
+    ctx.fillStyle = '#fff2c4';
+    ctx.fillRect(px + 1, py - 1, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The railway runs over a stone bridge along the shore. It is painted into the scenery, so the lake reflects it.
+function drawBridge(painter, phase) {
+  const [top, stone, shade] = { night: ['#6a6788', '#46456a', '#2a2b4a'], dawn: ['#ffd9cc', '#c99aa8', '#8a6c94'], day: ['#f3efe2', '#b9b9b4', '#7f93a2'], sunset: ['#ffc890', '#c0706a', '#6b3f62'] }[phase];
+  const rect = (color, x, y, width, height = 1) => {
+    painter.fillStyle = color;
+    painter.fillRect(x, y, width, height);
+  };
+  rect(top, VIEW.left - 12, RAIL_Y, 320);
+  rect(stone, VIEW.left - 12, RAIL_Y + 1, 320, 2);
+  for (let x = VIEW.left - 12; x < 400; x += 12) {
+    rect(stone, x, RAIL_Y + 3, 3, 14);
+    rect(shade, x + 2, RAIL_Y + 3, 1, 14);
+    // The arch between two pillars.
+    rect(stone, x + 3, RAIL_Y + 3, 2);
+    rect(stone, x + 10, RAIL_Y + 3, 2);
+    rect(stone, x + 3, RAIL_Y + 4, 1);
+    rect(stone, x + 11, RAIL_Y + 4, 1);
+    rect(shade, x + 5, RAIL_Y + 3, 5);
+  }
+}
+
+const train = { started: null, next: 18, whistle: -Infinity, cars: 4 };
+const trainSpeed = 15;
+
+function trainFront() {
+  return VIEW.left - 4 + (time - train.started) * trainSpeed;
+}
+
+function drawTrain() {
+  if (train.started === null) {
+    if (time < train.next) return;
+    train.started = time;
+  }
+  const front = trainFront();
+  if (front - train.cars * 13 - 16 > 312) {
+    train.started = null;
+    train.next = time + 170 + random() * 200;
+    return;
+  }
+  const glow = Math.max(light.windows, 1 - light.day);
+  const rect = (color, x, y, width, height = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y) - mountainLift(x), width, height);
+  };
+  const [body, roof, trim] = [lightColor('#5a2c44', '#a8505a', '#b8383c', '#a03a48'), lightColor('#2c2744', '#6c5a78', '#5c6470', '#4a3454'), lightColor('#a87a58', '#ffe0b8', '#f4dca0', '#ffc27a')];
+  const pane = lightColor('#ffd98a', '#ffdf9e', '#d6eef2', '#ffd07a');
+  // The engine: a boiler with a brass dome, a chimney and a cab.
+  const engine = front - 14;
+  rect(lightColor('#1e1c36', '#4e4668', '#2f3a48', '#36264a'), engine, RAIL_Y - 5, 14, 4);
+  rect(lightColor('#4a4868', '#9088a4', '#66788a', '#7a587a'), engine + 5, RAIL_Y - 5, 8);
+  rect(roof, engine - 1, RAIL_Y - 8, 6);
+  rect(body, engine, RAIL_Y - 7, 4, 5);
+  rect(pane, engine + 1, RAIL_Y - 6, 2, 2);
+  rect(trim, engine + 7, RAIL_Y - 6, 2);
+  rect(lightColor('#1e1c36', '#4e4668', '#2f3a48', '#36264a'), engine + 11, RAIL_Y - 8, 2, 3);
+  for (let car = 0; car < train.cars; car++) {
+    const left = engine - 13 * (car + 1);
+    rect(roof, left, RAIL_Y - 7, 12);
+    rect(body, left, RAIL_Y - 6, 12, 5);
+    rect(trim, left, RAIL_Y - 2, 12);
+    for (let window = 0; window < 3; window++) rect(pane, left + 1 + window * 4, RAIL_Y - 5, 2, 2);
+  }
+  for (let x = front - 2; x > engine - train.cars * 13; x -= 3) rect('#15131f', x + (Math.floor(time * 12) % 2 ? 0 : 1), RAIL_Y - 1, 1);
+  // The lamp in front, and light from the windows on the bridge.
+  ctx.globalAlpha = glow * 0.9;
+  rect('#fff2c0', front, RAIL_Y - 4, 1, 2);
+  for (let step = 1; step < 20; step++) {
+    ctx.globalAlpha = glow * 0.3 * (1 - step / 20);
+    rect('#ffe6a0', front + step, RAIL_Y - 4 - step * 0.05, 1, 2 + Math.floor(step / 7));
+  }
+  ctx.globalAlpha = glow * 0.13;
+  rect('#ffc870', engine - train.cars * 13 - 2, RAIL_Y - 9, train.cars * 13 + 18, 13);
+  // Steam, which stays behind and thins out.
+  const steam = lightColor('#a9a4cc', '#ffece4', '#ffffff', '#ffd2b4');
+  const whistle = time - train.whistle < 2.2;
+  for (let i = 0; i < 22; i++) {
+    const age = ((time * 1.4 + i / 22 * 3.4) % 3.4) / 3.4;
+    const x = engine + 12 - age * 3.4 / 1.4 * trainSpeed;
+    ctx.globalAlpha = (1 - age) ** 1.4 * (whistle ? 0.85 : 0.5);
+    drawEllipsePixels(ctx, x, RAIL_Y - 10 - age * 12 - Math.sin(i * 2.4) * 1.5 - mountainLift(x), 1.4 + age * 3.6, 1 + age * 2.4, steam);
+  }
+  if (whistle) {
+    const age = time - train.whistle;
+    for (let i = 0; i < 3; i++) drawGuestGlyph(ctx, 'heart', engine + 10 + i * 6 - age * 5, RAIL_Y - 16 - age * 9 - i * 3, ['#ff9fbf', '#ffd98a', '#a9e4ff'][i], clamp(2.2 - age - i * 0.2, 0, 1));
+  }
+  ctx.globalAlpha = 1;
+}
+
+function overTrain(x, y) {
+  if (train.started === null) return false;
+  const front = trainFront();
+  return x < front + 3 && x > front - 16 - train.cars * 13 && y > RAIL_Y - 13 && y < RAIL_Y + 4;
+}
+
+// The waterfall drops out of a hanging valley. In deep snow it freezes and stands still.
+const fall = { x: 119, top: 138, bottom: 168, clicked: -Infinity };
+
+function drawWaterfall() {
+  const frozen = clamp((weather.cover - 0.45) * 3, 0, 1);
+  const shades = [lightColor('#5a6a9e', '#d8c4da', '#a8d2e2', '#c88a98'), lightColor('#8f9ecb', '#ffe8ea', '#dff3f8', '#ffc4b0'), lightColor('#d4dcf6', '#ffffff', '#ffffff', '#fff0dc')];
+  for (let y = fall.top; y < fall.bottom; y++) {
+    const down = (y - fall.top) / (fall.bottom - fall.top);
+    const wide = 3 + Math.floor(down * 2.4) + (y - fall.top < 2 ? -1 : 0);
+    // It jumps out over a ledge half-way.
+    const lean = down > 0.45 ? 1 : 0;
+    for (let i = 0; i < wide; i++) {
+      const run = smoothNoise(i * 1.7 + 3, y * 0.42 - (1 - frozen) * time * 9 + (frozen > 0.5 ? 7 : 0));
+      ctx.globalAlpha = 0.62 + run * 0.38;
+      ctx.fillStyle = shades[clamp(Math.floor(run * 3.4 - 0.1), 0, 2)];
+      ctx.fillRect(fall.x + lean + i - (wide >> 1), y - mountainLift(fall.x), 1, 1);
+    }
+  }
+  ctx.fillStyle = shades[2];
+  for (let i = 0; i < 14 && frozen < 0.9; i++) {
+    const age = (time * 0.45 + i / 14) % 1;
+    ctx.globalAlpha = (1 - age) * 0.3 * (1 - frozen);
+    const x = fall.x + 1 + Math.sin(i * 4.1) * (3 + age * 8);
+    ctx.fillRect(Math.round(x), Math.round(fall.bottom - 1 - age * 8 + Math.cos(i * 2.2) * 2) - mountainLift(fall.x), 2, 1);
+  }
+  // Click it and its spray makes a bow, a pale one by moonlight.
+  const age = time - fall.clicked;
+  if (age < 7) {
+    const show = clamp(Math.min(age, 7 - age), 0, 1) * (light.night > 0.5 ? 0.55 : 0.85);
+    ['#ff7a7a', '#ffb066', '#ffe27a', '#8fe39a', '#73c8f5', '#a78cf0'].forEach((color, i) => {
+      ctx.fillStyle = color;
+      for (let angle = Math.PI * 1.02; angle < Math.PI * 1.98; angle += 0.04) {
+        ctx.globalAlpha = show * Math.sin(angle - Math.PI) ** 0.5 * 0.8;
+        ctx.fillRect(Math.round(fall.x + 4 + Math.cos(angle) * (20 - i)), Math.round(fall.bottom + 1 + Math.sin(angle) * (20 - i)), 1, 1);
+      }
+    });
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Wind blows snow off the summit, and thin clouds drift along the slopes.
+const summit = { x: 128, y: skylineAt(128) };
+
+function drawMountainAir() {
+  ctx.fillStyle = lightColor('#9a9cc8', '#fff0ea', '#ffffff', '#ffd8b0');
+  for (let i = 0; i < 34; i++) {
+    const age = (time * 0.13 + i / 34) % 1;
+    const x = summit.x + 1 + age * 44;
+    const y = summit.y + 1 + Math.sin(age * 5 + i * 1.7 + time * 0.3) * age * 4 - age * 3 + (i % 5 - 2) * age * 1.5;
+    ctx.globalAlpha = Math.sin(age * Math.PI) ** 0.6 * (1 - age) * 0.6;
+    ctx.fillRect(Math.round(x), Math.round(y) - mountainLift(summit.x), 2 + Math.round(age * 6), 1);
+  }
+  ctx.fillStyle = lightColor('#6d6c9e', '#ffe6e0', '#ffffff', '#f7b49a');
+  for (let bank = 0; bank < 4; bank++) {
+    const x = VIEW.left - 60 + (bank * 83 + time * (1.1 + bank * 0.23)) % 270;
+    const y = [137, 149, 128, 157][bank];
+    for (let i = 0; i < 15; i++) {
+      const [dx, dy] = [(spotNoise(i, bank) - 0.5) * 46, (spotNoise(i, bank + 40) - 0.5) * 6];
+      ctx.globalAlpha = (0.1 + light.dawn * 0.12) * (1 - Math.abs(dx) / 34);
+      ctx.fillRect(Math.round(x + dx), Math.round(y + dy), 8 + Math.floor(spotNoise(i, bank + 7) * 16), 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The small mountain is not only a mountain. Click it, and it opens its eyes, looks at the mouse, and dozes off again.
+const giant = { woken: -Infinity, next: 75, eyes: [[225, 136], [237, 136]] };
+const giantSeconds = 8;
+
+function drawGiant() {
+  if (time > giant.next) {
+    // Every now and then it peeks by itself.
+    if (time - giant.woken > giantSeconds) giant.woken = time;
+    giant.next = time + 260 + random() * 300;
+  }
+  if (time - spaceWave.started > 1 && time - spaceWave.started < 1.2 && time - giant.woken > giantSeconds) giant.woken = time;
+  const age = time - giant.woken;
+  if (age > giantSeconds) return;
+  const blink = [2.7, 3.05, 5.6].some((at) => Math.abs(age - at) < 0.09);
+  const open = blink ? 0 : clamp(Math.min(age / 0.9, (giantSeconds - age) / 1.4), 0, 1);
+  const watching = time - pointer.activeAt < 20;
+  const lift = mountainLift(231);
+  giant.eyes.forEach(([x, y], side) => {
+    y -= lift;
+    const [dx, dy] = watching ? [pointer.x - x, pointer.y - y] : [Math.sin(age * 1.2), -1];
+    const away = Math.hypot(dx, dy) || 1;
+    // A heavy brow of rock, lower on the outside, with a kind old eye below it. i counts from the inside outwards.
+    const rock = lightColor('#141530', '#6a5580', '#46647e', '#41264c');
+    const inside = side ? 1 : -1;
+    for (let i = 0; i < 9; i++) {
+      const px = x + inside * (i - 4);
+      const slant = i > 6 ? 1 : 0;
+      ctx.globalAlpha = clamp(open * 2, 0, 1);
+      ctx.fillStyle = rock;
+      ctx.fillRect(px, y - 3 + slant, 1, 2);
+      if (i > 0 && i < 8) ctx.fillRect(px, y - 1 + slant, 1, 3);
+      ctx.fillStyle = lightColor('#6f6f9c', '#ffd2c0', '#d9e6ea', '#ffb27c');
+      ctx.fillRect(px, y - 4 + slant, 1, 1);
+      if (i < 1 || i > 7) continue;
+      const tall = Math.round(open * (i === 1 || i === 7 ? 2 : 3));
+      ctx.globalAlpha = 1;
+      const pupil = Math.abs(px - x - Math.round(dx / away * 1.6)) < 1;
+      for (let row = 0; row < tall; row++) {
+        ctx.fillStyle = pupil ? '#3a1a20' : row === 0 ? '#d98a3a' : row === 1 ? '#ffc658' : '#ffe9a0';
+        ctx.fillRect(px, y - 1 + slant + row, 1, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+  });
+  // A little snow and gravel slides off its brow.
+  ctx.fillStyle = lightColor('#a9acd2', '#ffe9e0', '#ffffff', '#ffd9b4');
+  for (let i = 0; i < 26; i++) {
+    const t = age - 0.25 - spotNoise(i, 12) * 1.1;
+    if (t < 0 || t > 1.7) continue;
+    const x = 231 + (spotNoise(i, 5) - 0.5) * 34;
+    ctx.globalAlpha = (1 - t / 1.7) * 0.9;
+    ctx.fillRect(Math.round(x + (x - 231) * t * 0.5), Math.round(124 + Math.abs(x - 231) * 0.55 + t * t * 13), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function overGiant(x, y) {
+  return Math.abs(x - 231) < 20 && y > 121 + Math.abs(x - 231) * 0.9 && y < 158;
+}
+
+function drawMountainLife(delta) {
+  drawWaterfall();
+  drawTrail();
+  drawGiant();
+  drawObservatory(delta);
+  drawMountainAir();
+  drawTrain();
+}
+
+// What shines up there is seen again in the water.
+function drawMountainLightsOnLake() {
+  const streak = (x, height, color, alpha, length) => {
+    const y = WATERLINE + 1 + height / 1.66;
+    for (let i = 0; i < length; i++) {
+      const row = Math.round(y + i);
+      const shift = Math.sin(row * 0.9 + time * 2.1 + x) * (1 + i * 0.35);
+      if (!isWaterAt(Math.round(x + shift), row)) continue;
+      ctx.globalAlpha = alpha * (1 - i / length) * (0.6 + 0.4 * Math.sin(time * 3 + row * 1.7));
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x + shift), row, 2, 1);
+    }
+  };
+  const dim = 1 - light.day * 0.85;
+  if (train.started !== null) {
+    const front = trainFront();
+    streak(front, WATERLINE - RAIL_Y + 3, '#fff0b8', 0.8 * dim, 13);
+    for (let car = 0; car < train.cars; car++) {
+      for (let window = 0; window < 3; window++) streak(front - 26 - car * 13 + window * 4, WATERLINE - RAIL_Y + 4, '#ffcf7a', 0.62 * dim, 9);
+    }
+  }
+  const burning = Math.max(byHour([[0, 1], [6.4, 1], [7.4, 0], [16.2, 0], [18.4, 1], [24, 1]], light.hour), eclipse.dark);
+  if (burning > 0.05) trailLamps.forEach(([x, y], i) => burning * 28 > i && streak(x, WATERLINE - y, '#ffb866', 0.4, 3));
+  streak(fall.x, 18, lightColor('#8f9ecb', '#ffe8ea', '#dff3f8', '#ffc4b0'), 0.4, 16);
+  if (dome.beam > 0.3) streak(dome.x, WATERLINE - dome.y + 5, '#ffc266', 0.7 * dim, 7);
+  ctx.globalAlpha = 1;
+}
+
+// What is under the mouse on the mountains, if anything.
+function mountainThingAt(x, y) {
+  if (overTrain(x, y)) return 'train';
+  if (Math.abs(x - dome.x) < 8 && y > dome.y - 11 && y < dome.y + 3) return 'observatory';
+  if (Math.abs(x - fall.x) < 7 && y > fall.top - 2 && y < fall.bottom + 2) return 'waterfall';
+  return overGiant(x, y) && maskAlpha(sceneryMask, x, y) ? 'giant' : null;
+}
+
+// Returns true when there was something there to click.
+function clickMountains(x, y) {
+  const thing = mountainThingAt(x, y);
+  if (thing === 'train') train.whistle = time;
+  if (thing === 'observatory') dome.tour = tourStop() ? -Infinity : time;
+  if (thing === 'waterfall') fall.clicked = time;
+  if (thing === 'giant' && time - giant.woken > giantSeconds) giant.woken = time;
+  return thing !== null;
+}
+
 // ---- Animals that come and go.
 // Pixel pictures written as text: each letter is a colour.
 function drawPicture(rows, palette, x, y, mirrored = false) {
@@ -7594,6 +8932,7 @@ function paint(delta) {
   updateRiderVisit();
   heavens.draw(ctx, time, pointer);
   drawSun();
+  drawCloudBank();
   drawClouds();
   drawCloudShow();
   drawBirds();
@@ -7605,9 +8944,10 @@ function paint(delta) {
   drawGreatMeteor();
   drawFireworks();
   if (guest.action === 'gaze' && starsAreOut()) drawConstellation(ctx, guest.shape, time - guest.actionStarted);
-  ctx.drawImage(litScenery.canvas, 0, 0);
-  drawSnow(farSnow);
+  drawMountains();
+  drawMountainLife(delta);
   drawWater(time);
+  drawMountainLightsOnLake();
   drawRainbowOnLake();
   drawAuroraOnLake();
   drawFireworksOnLake();
@@ -7637,6 +8977,7 @@ function paint(delta) {
   drawCatPrey();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawReeds(time);
+  drawEclipseShade();
   drawFallingWeather();
   drawFlash();
   if (easel.wanted) lookForPainting();
@@ -7681,7 +9022,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (isSkyAt(x, y) && heavens.targetAt(x, y, time)) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -7724,6 +9065,8 @@ canvas.addEventListener('pointerdown', (event) => {
     rider.click(time);
     waveBack();
     if (riderCanVisit()) startRiderVisit();
+  } else if (!maskAlpha(landMask, x, y) && clickMountains(x, y)) {
+    pointer.lastDrag = time;
   } else if (isWaterAt(x, y)) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -7731,6 +9074,9 @@ canvas.addEventListener('pointerdown', (event) => {
   } else if (isSkyAt(x, y)) {
     const onMoon = heavens.targetAt(x, y, time) === 'moon';
     if (overBalloon(x, y)) balloon.flame = time;
+    else if (overSun(x, y) && !onMoon) {
+      if (time - eclipse.started > eclipseSeconds) eclipse.started = time;
+    }
     else if (sinceMidnight() > 0 && !heavens.targetAt(x, y, time)) launchRocket(x, y);
     else if (!heavens.click(x, y, time) && starsAreOut()) addMeteor(x - 17, y - 6);
     if (onMoon && !overBalloon(x, y)) clickMoon();
