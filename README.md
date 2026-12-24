@@ -132,6 +132,15 @@ Now and then the reflection in the water is wrong. When it is night up here, it 
 
 If your computer asks for reduced motion, the two worlds fade into each other instead of turning.
 
+## The machine and the lake
+
+The lake feels how hard your computer works.
+
+- **Hard work** is a windy day: thick, dark smoke from the chimney, gusts on the water and bending reeds.
+- **Two minutes of rest**, and the wind drops. The smoke rises straight up and the water is like glass, with the black hole and the moon lying in it.
+
+Lively tells the wallpaper about once a second how busy the processor and the graphics card are. The two numbers are used for the picture and forgotten. You can switch this off in the settings. It only works inside Lively, not in a browser.
+
 ## Study timer
 
 Click the lantern. It burns blue, he works on his laptop for 25 minutes, and the minutes left are shown above it. Then he stretches, and it burns green for a 5-minute break. Click it again to stop.
@@ -175,9 +184,9 @@ To try it without Lively, open `index.html` in a browser.
 | File | What it is |
 | --- | --- |
 | `index.html` | The whole wallpaper: the page, the drawings and the code |
-| `LivelyInfo.json` | The name and description Lively shows, and the switch that lets the page hear how loud the music is |
+| `LivelyInfo.json` | The name and description Lively shows, and the switches that let the page hear how loud the music is and how busy the computer is |
 | `LivelyProperties.json` | The settings in Lively's **Customise** panel |
 | `thumbnail.png` | The preview picture in Lively's library |
 | `docs/` | The pictures on this page |
 
-Everything is drawn by code. The scene is 480 x 270 pixels, and the camera shows a 352 x 198 part of it. It uses no libraries and makes no network requests.
+Everything is drawn by code. The scene is 480 x 270 pixels, and the camera shows a 352 x 198 part of it. It uses no libraries and makes no network requests, and the browser is told to refuse any.

@@ -120,6 +120,11 @@
     "value": true,
     "text": "Join in with your music"
   },
+  "machine": {
+    "type": "checkbox",
+    "value": true,
+    "text": "Feel how hard your computer works"
+  },
   "label3": {
     "type": "label",
     "value": "Study timer (click the lantern)"

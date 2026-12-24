@@ -5,7 +5,7 @@
   "License": "",
   "Contact": "",
   "Type": 1,
-  "Arguments": "--audio",
+  "Arguments": "--audio --system-information",
   "FileName": "index.html",
   "Thumbnail": "thumbnail.png",
   "IsAbsolutePath": false,

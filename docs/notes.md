@@ -31,6 +31,8 @@ Small facts about the lake.
 - The ship has 60 pieces, and the last one is a golden cat.
 - A line written in the settings is thrown into the lake in a bottle, and floats back weeks later.
 - The browser refuses every connection to the outside, so a letter cannot leave the computer.
+- When the computer works hard, a wind blows over the lake.
+- When it has rested for two minutes, the lake shows the whole sky.
 - Music makes the cat's tail keep time.
 - Deer come to drink on the far shore.
 - An owl sits on the roof at night.

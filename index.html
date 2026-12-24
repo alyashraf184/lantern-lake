@@ -5381,7 +5381,7 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0, season: 0, clothes: 0, letterReturn: 0 };
+const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0, season: 0, clothes: 0, letterReturn: 0, machine: true };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
@@ -5411,6 +5411,7 @@ const otherLake = {
 };
 // What he dreams while he naps on the dock. weather is what it was like when he fell asleep.
 const dream = { on: false, started: -Infinity, ended: -Infinity, weather: null };
+const machine = { load: 0.25, usual: 0.25, work: 0, restful: 0, glass: 0, heard: -Infinity, wind: 0 };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -5891,26 +5892,30 @@ function reflectCabin(cabin, tint, strength) {
 
 function drawWater(time) {
   ctx.drawImage(litLake.canvas, 0, 0);
+  const swell = (1 + machine.work * 0.8) * (1 - machine.glass);
   for (let y = WATERLINE; y < HEIGHT; y++) {
     const depth = y - WATERLINE;
     const source = Math.round(WATERLINE - 1 - depth * 1.66);
     if (source < 0) break;
-    const shift = Math.round(Math.sin(y * 0.42 + time * 1.5) * (1 + depth * 0.055));
+    const shift = Math.round(Math.sin(y * 0.42 + time * 1.5) * (1 + depth * 0.055) * swell);
     ctx.globalAlpha = Math.max(0.02, 0.64 - depth * 0.009);
     ctx.drawImage(litScenery.canvas, 0, source, WIDTH, 1, shift, y, WIDTH, 1);
   }
   ctx.globalAlpha = 1;
+  drawGlass();
   ctx.drawImage(litReflection.canvas, 0, 0);
 
   const daylight = 1 - light.night;
   waves.forEach((wave, index) => {
-    ctx.globalAlpha = wave.alpha * (0.58 + 0.42 * Math.sin(time * 0.9 + wave.phase) ** 2);
+    ctx.globalAlpha = Math.min(1, wave.alpha * swell) * (0.58 + 0.42 * Math.sin(time * 0.9 + wave.phase) ** 2);
     // One by one the waves change from moonlit to daylight colours.
     ctx.fillStyle = index / waves.length >= daylight ? wave.color
       : index % 3 ? lightColor('#909cb6', '#ffe0d2', '#e3f4f3', '#ffc08c') : lightColor('#152a42', '#5f6a92', '#2f7592', '#4b3058');
     const x = (wave.x + time * wave.speed) % (WIDTH + 30) - 15;
     ctx.fillRect(Math.floor(x), Math.floor(wave.y), Math.floor(wave.width), 1);
   });
+  ctx.globalAlpha = 1;
+  drawGusts(time);
   const sun = sunPosition();
   const sunPath = sun ? clamp(1 - (sun.y - 60) / 120, 0.25, 1) * (light.dawn + light.sunset + light.day * 0.55) : 0;
   for (const glint of skyGlints) {
@@ -5988,7 +5993,7 @@ function drawReeds(time) {
   ctx.save();
   ctx.translate(reedCorner.x, reedCorner.y);
   for (const reed of reeds) {
-    const lean = reed.lean + Math.sin(time * 0.84 + reed.x * 0.06) * 2.3;
+    const lean = reed.lean - machine.work * 5 + Math.sin(time * 0.84 + reed.x * 0.06) * (2.3 + machine.work * 2) * (1 - machine.glass * 0.8);
     ctx.fillStyle = lightColor(...reedStalks[season.amount > 0.5 ? season.to : season.from]);
     for (let rise = 1; rise <= reed.height; rise++) {
       const x = reed.x + Math.round((rise / reed.height) ** 1.55 * lean);
@@ -6009,13 +6014,20 @@ const smoke = Array.from({ length: 13 }, (_, index) => ({ offset: index * 0.88, 
 function drawSmoke(time) {
   for (const puff of smoke) {
     const progress = ((time + puff.offset) % 11.44) / 11.44;
-    const x = cabinX(399) - progress ** 1.35 * 50 + Math.sin(puff.phase + time) * progress * 3;
-    const y = cabinY(103) - progress * 34 + Math.sin(puff.phase) * progress * 4;
-    const alpha = (1 - progress) ** 1.5 * 0.29;
+    const { work, glass } = machine;
+    // In still air it rises straight up. On a hard day there is more of it, darker, and the wind presses it down.
+    const x = cabinX(399) - progress ** 1.35 * (50 + work * 26) * (1 - glass * 0.75) + Math.sin(puff.phase + time) * progress * 3;
+    const y = cabinY(103) - progress * (34 - work * 6 + glass * 12) + Math.sin(puff.phase) * progress * 4;
+    const alpha = (1 - progress) ** 1.5 * (0.29 + work * 0.3);
+    const thick = 1 + work * 0.75;
     ctx.globalAlpha = alpha * 0.58;
-    drawEllipsePixels(ctx, x - 1, y + 1, 2 + progress * 9, 1.3 + progress * 3, lightColor('#a486a4', '#c9a9b8', '#d3dfe6', '#c98a88'));
+    drawEllipsePixels(ctx, x - 1, y + 1, (2 + progress * 9) * thick, (1.3 + progress * 3) * thick, lightColor('#a486a4', '#c9a9b8', '#d3dfe6', '#c98a88'));
+    if (work > 0.03) {
+      ctx.globalAlpha = alpha * work * 0.8;
+      drawEllipsePixels(ctx, x - 1, y + 2, (2 + progress * 8) * thick, (1 + progress * 2.6) * thick, lightColor('#4c4460', '#8a7488', '#7f8d99', '#7a5060'));
+    }
     ctx.globalAlpha = alpha;
-    drawEllipsePixels(ctx, x + 1, y - 1, 1.5 + progress * 5, 1 + progress * 2, lightColor('#bb9bab', '#e6c9c9', '#f4f8f9', '#eeb296'));
+    drawEllipsePixels(ctx, x + 1, y - 1, (1.5 + progress * 5) * thick, (1 + progress * 2) * thick, lightColor('#bb9bab', '#e6c9c9', '#f4f8f9', '#eeb296'));
   }
   ctx.globalAlpha = 1;
 }
@@ -7564,7 +7576,7 @@ const settingRules = {
 };
 
 function livelyPropertyListener(name, value) {
-  if (name === 'nightNaps' || name === 'music') {
+  if (name === 'nightNaps' || name === 'music' || name === 'machine') {
     settings[name] = value === true || value === 'true';
   } else if (name === 'watchShip') {
     // A button. It shows how the finished ship leaves, and changes nothing about yours.
@@ -7586,6 +7598,67 @@ function livelyPropertyListener(name, value) {
     if (key === 'timeMode' && chosen !== settings.timeMode) moonSwitch.side = null;
     settings[key] = chosen;
   }
+}
+
+// ---- The machine and the lake. Lively tells the page about once a second how busy the computer is. Hard work is a windy
+// day with a good fire in the stove; after two minutes of rest the wind drops and the water is like glass. Only the two
+// numbers for the processor and the graphics card are looked at, and they are forgotten straight away.
+function livelySystemInformation(data) {
+  if (!settings.machine) return;
+  try {
+    const told = typeof data === 'string' ? JSON.parse(data) : data;
+    const busiest = Math.max(...[told.CurrentCpu, told.CurrentGpu3D].map((part) => (Number.isFinite(part) ? part : 0)));
+    Object.assign(machine, { load: clamp(busiest / 100, 0, 1), heard: time });
+  } catch {
+    // Nothing that can be read: the lake stays as it is.
+  }
+}
+
+function updateMachine(delta) {
+  const told = settings.machine && time - machine.heard < 10;
+  // Without news it is an ordinary day.
+  machine.usual = mix(machine.usual, told ? machine.load : 0.25, 1 - Math.exp(-delta / 5));
+  machine.work = mix(machine.work, guestEase(clamp((machine.usual - 0.35) / 0.5, 0, 1)), 1 - Math.exp(-delta / 6));
+  machine.restful = told && machine.usual < 0.2 ? machine.restful + delta : 0;
+  const still = machine.restful > 120 && weather.rain < 0.1 && weather.snow < 0.1;
+  machine.glass = clamp(machine.glass + clamp((still ? 1 : 0) - machine.glass, -delta / 8, delta / 25), 0, 1);
+  // The clock of everything that moves with the wind. It runs faster and slower, but never jumps.
+  machine.wind += delta * (1 + machine.work * 0.9) * (1 - machine.glass * 0.55);
+}
+
+// Still water shows the whole sky. What has been drawn above the lake so far is put into the water upside down.
+function drawGlass() {
+  if (machine.glass < 0.01) return;
+  const rows = Math.ceil((VIEW.bottom - WATERLINE) * 1.66);
+  const painter = diveFrame.getContext('2d');
+  painter.clearRect(0, 0, VIEW.width, VIEW.height);
+  painter.drawImage(canvas, 0, WATERLINE - rows - VIEW.top, VIEW.width, rows, 0, 0, VIEW.width, rows);
+  ctx.save();
+  ctx.globalAlpha = 0.72 * guestEase(machine.glass);
+  ctx.translate(VIEW.left, WATERLINE);
+  ctx.scale(1, -1 / 1.66);
+  ctx.drawImage(diveFrame, 0, 0, VIEW.width, rows, 0, -rows, VIEW.width, rows);
+  ctx.restore();
+}
+
+// Gusts run over the water as small dark ruffles.
+function drawGusts(clock) {
+  if (machine.work < 0.05) return;
+  for (let gust = 0; gust < 5; gust++) {
+    const way = (clock * 0.055 + gust * 0.37) % 1;
+    const [cx, cy] = [VIEW.right + 30 - way * (VIEW.width + 60), WATERLINE + 9 + spotNoise(gust, 31) * 48];
+    const strength = machine.work * Math.sin(way * Math.PI) ** 0.5;
+    for (let i = 0; i < 34; i++) {
+      const [out, up] = [(spotNoise(i, gust + 40) - 0.5) * 2, (spotNoise(i, gust + 60) - 0.5) * 2];
+      if (out * out + up * up > 1) continue;
+      const y = Math.round(cy + up * (3 + cy * 0.02));
+      if (y <= WATERLINE + 1) continue;
+      ctx.globalAlpha = strength * (0.2 + 0.4 * Math.sin(clock * 3 + i * 1.9) ** 2);
+      ctx.fillStyle = i % 3 ? lightColor('#17223f', '#6d6f96', '#3f7f9c', '#5a3a62') : lightColor('#93a6cc', '#fff0e6', '#f2fcff', '#ffd9ae');
+      ctx.fillRect(Math.round(cx + out * 30), y, 2 + i % 4, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 // ---- Music. Lively calls this with 128 loudness numbers, low notes first. They are used for the picture and forgotten.
@@ -10819,7 +10892,8 @@ function paint(delta) {
   drawMountains();
   drawMountainLife(delta);
   drawDreamLand();
-  drawWater(time);
+  updateMachine(delta);
+  drawWater(machine.wind);
   drawMountainLightsOnLake();
   drawRainbowOnLake();
   drawAuroraOnLake();
@@ -10840,7 +10914,7 @@ function paint(delta) {
   inThisLight(() => drawDucks(delta));
   drawStarWake();
   drawStarVisitor(['summer']);
-  drawSmoke(time);
+  drawSmoke(machine.wind);
   drawCabinNow();
   inThisLight(drawMooredBoat);
   inThisLight(drawOwl);
@@ -10859,7 +10933,7 @@ function paint(delta) {
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawFallingStars();
   drawYearName();
-  drawReeds(time);
+  drawReeds(machine.wind);
   drawEclipseShade();
   drawFallingWeather();
   drawFlash();
