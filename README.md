@@ -53,6 +53,8 @@ A shooting star that passes too close to the black hole is bent, or swallowed.
 
 ![A star falls into the black hole, a star explodes in the galaxy, visitors come through the wormhole, and an eclipse](docs/secrets.png)
 
+![Pegasus on the far shore, his dream, the ring on the water and the other lake](docs/stories.png)
+
 ### A year in half a minute
 
 Click the black hole, wait until the star has fallen in, and click it again. The second star makes time itself go faster: snow, blossom, green leaves, orange leaves and snow again, with the sun and the moon chasing each other across the sky. The name of the month is written under the black hole. After 34 seconds the lake is back on today.
@@ -133,6 +135,8 @@ Now and then the reflection in the water is wrong. When it is night up here, it 
 If your computer asks for reduced motion, the two worlds fade into each other instead of turning.
 
 ## The machine and the lake
+
+![The finished ship leaves, a letter comes back, still water while the computer rests, and wind while it works](docs/lake.png)
 
 The lake feels how hard your computer works.
 
