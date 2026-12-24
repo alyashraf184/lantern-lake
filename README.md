@@ -136,9 +136,23 @@ If your computer asks for reduced motion, the two worlds fade into each other in
 
 Click the lantern. It burns blue, he works on his laptop for 25 minutes, and the minutes left are shown above it. Then he stretches, and it burns green for a 5-minute break. Click it again to stop.
 
+### The ship
+
+On the left of the lake stands a slip, the frame on which a ship is built. **Every session of work that you finish adds one piece.** A blue spark flies over from the lantern and becomes a rib, a plank or a sail. Rest the mouse on the ship to read how far it is. A session that you stop early does not count.
+
+The ship has 60 pieces: about four sessions a week for one semester. With the last one, its sails fill with starlight. It slides into the water, lifts off the lake and leaves through a wormhole next to the black hole. It stays in the sky as a small golden star, and the next ship begins. To see that now, press **Watch a finished ship leave** in the settings. Your own ship is not changed by it.
+
+For this the lake has to remember something: see [What the lake remembers](#what-the-lake-remembers).
+
 ## Settings
 
 In Lively, open the wallpaper's **Customise** panel to choose the time of day, the weather, the season, the moon, his clothes, how often he changes pose, whether he sleeps at night, the timer's lengths, your birthday and more. The settings stay on your computer.
+
+### What the lake remembers
+
+The number of pieces, and the number of ships that have left. They are kept by the browser inside Lively, on this computer. Nothing is sent anywhere.
+
+Lively normally empties that browser every time it starts, and then the ship would begin again. To keep it, turn on **Disk cache** once in Lively's own settings (**Settings > Wallpaper > Web browser**), and start the wallpaper again.
 
 ## Install
 

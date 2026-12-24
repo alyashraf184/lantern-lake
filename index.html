@@ -1918,7 +1918,7 @@ function createCelestialSky() {
   });
   const figures = Object.fromEntries(Object.entries(seasonStars).map(([kind, figure]) => [kind, { x: 107, y: 59, ...figure }]));
 
-  return { draw, click, targets, targetAt, looking, feed, starCross, nightSky, figures };
+  return { draw, click, targets, targetAt, looking, feed, starCross, nightSky, figures, drawGate, shipGate: gates[1] };
 }
 
 
@@ -7552,6 +7552,9 @@ const settingRules = {
 function livelyPropertyListener(name, value) {
   if (name === 'nightNaps' || name === 'music') {
     settings[name] = value === true || value === 'true';
+  } else if (name === 'watchShip') {
+    // A button. It shows how the finished ship leaves, and changes nothing about yours.
+    launchShip(true);
   } else if (name === 'birthday') {
     settings.birthday = String(value ?? '').slice(0, 12);
   } else if (Object.hasOwn(settingRules, name)) {
@@ -7613,6 +7616,7 @@ function toggleStudy() {
 function updateStudy() {
   if (!study.stage || Date.now() < study.until) return;
   const late = Date.now() - study.until;
+  if (study.stage === 'focus') finishSession();
   if (study.stage === 'break' || late > settings.breakMinutes * 60000) {
     study.stage = null;
     return;
@@ -9938,6 +9942,310 @@ function drawDreamEdge() {
   ctx.restore();
 }
 
+// ---- What the lake remembers. A few numbers and one letter, kept by the browser on this computer and nowhere else. If the
+// browser does not allow it, or forgets, the lake simply starts again.
+const memory = (() => {
+  const shelf = 'lantern-lake';
+  let kept = {};
+  try {
+    const found = JSON.parse(localStorage.getItem(shelf));
+    if (found && typeof found === 'object' && !Array.isArray(found)) kept = found;
+  } catch {
+    // Nothing there, or nothing readable.
+  }
+  return {
+    // A whole number from this shelf, or 0 if there is something strange in its place.
+    count: (name, most) => (Number.isInteger(kept[name]) ? clamp(kept[name], 0, most) : 0),
+    get: (name) => (Object.hasOwn(kept, name) ? kept[name] : null),
+    set(name, value) {
+      kept[name] = value;
+      try {
+        localStorage.setItem(shelf, JSON.stringify(kept));
+      } catch {
+        // Then it is only remembered until the page closes.
+      }
+    },
+  };
+})();
+
+// ---- The ship. Every study session that is finished adds one piece to a small ship on the shore. With the sixtieth piece it
+// is ready: its sails fill with starlight, it lifts off the lake and leaves through a wormhole, and a new keel is laid.
+const shipPieces = (() => {
+  const [dark, mid, light, pale] = ['#4a2f26', '#7a4f34', '#a0693f', '#c78d56'];
+  // Each piece says how far in front it is and how it is drawn. 0, 0 is the middle of the ship, on the water.
+  const pieces = [
+    [2, ({ stroke }) => { stroke([[-18, 1], [17, 1]], 2, dark); stroke([[-17, 1], [16, 1]], 1, mid); }],
+    [2, ({ stroke }) => { stroke([[16, 1], [22, -4], [25, -10]], 2, dark); stroke([[17, 0], [23, -5]], 1, mid); }],
+    [2, ({ stroke }) => { stroke([[-17, 1], [-21, -4], [-22, -11]], 2, dark); stroke([[-18, 0], [-21, -6]], 1, mid); }],
+  ];
+  for (let i = 0; i < 10; i++) {
+    // The ribs, from the middle outwards.
+    const x = -1 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 3.4;
+    pieces.push([3, ({ rect }) => { rect(x, -9, 2, 10, i % 2 ? mid : '#8a5a3a'); rect(x + 1, -9, 1, 10, dark); }]);
+  }
+  // The planks, row by row from the keel up.
+  const rows = [[-13, 12], [-17, 16], [-19, 19], [-21, 21], [-22, 23]];
+  rows.forEach(([from, to], row) => {
+    for (let part = 0; part < 4; part++) {
+      const [left, right] = [Math.round(mix(from, to, part / 4)), Math.round(mix(from, to, (part + 1) / 4))];
+      const tone = [mid, light, '#8f5c39', light][(row + part * 3) % 4];
+      pieces.push([4, ({ rect }) => { rect(left, -row * 2, right - left, 2, tone); rect(left, 1 - row * 2, right - left, 1, row ? dark : '#2e1d1c'); rect(right - 1, -row * 2, 1, 1, dark); }]);
+    }
+  });
+  for (let part = 0; part < 4; part++) pieces.push([5, ({ rect }) => rect(-22 + part * 11, -10, 11, 1, part % 2 ? pale : '#b87c4a')]);
+  const wind = (f, much) => Math.round(Math.sin(f * Math.PI) * much);
+  // A sail between two heights, blown out to the right.
+  const sail = (top, bottom, left, right, from, to, much) => ({ rect }) => {
+    for (let y = Math.round(mix(top, bottom, from)); y < Math.round(mix(top, bottom, to)); y++) {
+      const f = (y - top) / (bottom - top);
+      const [a, b] = [left + wind(f, much * 0.6) - Math.round(f * 2), right + wind(f, much) + Math.round(f * 2)];
+      rect(a, y, b - a, 1, '#eadfca');
+      rect(a, y, 2, 1, '#b9a994');
+      rect(b - 3, y, 2, 1, '#fff8e8');
+      rect(b, y, 1, 1, '#4a3a3a');
+      rect(a - 1, y, 1, 1, '#4a3a3a');
+    }
+  };
+  pieces.push(
+    [5, ({ rect }) => { for (let x = 4; x < 24; x += 4) rect(x, -13, 1, 3, mid); rect(2, -14, 22, 1, pale); }],
+    [5, ({ rect }) => { for (let x = -8; x < 3; x += 4) rect(x, -13, 1, 3, mid); rect(-9, -14, 12, 1, pale); }],
+    [1, ({ rect }) => { rect(-25, -5, 4, 8, dark); rect(-24, -4, 2, 6, mid); }],
+    [5, ({ rect }) => { rect(-22, -18, 13, 8, dark); rect(-21, -17, 11, 7, light); rect(-21, -14, 11, 1, mid); }],
+    [6, ({ rect }) => { for (const x of [-19, -14]) { rect(x - 1, -17, 4, 4, dark); rect(x, -16, 2, 2, '#ffd98a'); } }],
+    [6, ({ rect }) => { rect(-24, -20, 16, 2, dark); rect(-23, -20, 14, 1, '#8a3f4c'); }],
+    [1, ({ rect }) => { rect(-1, -32, 3, 22, dark); rect(0, -32, 1, 22, light); }],
+    [1, ({ rect }) => { rect(0, -50, 2, 18, dark); rect(0, -50, 1, 18, light); }],
+    [6, ({ rect }) => { rect(-3, -47, 8, 4, dark); rect(-2, -46, 6, 2, light); }],
+    [5, ({ stroke }) => { stroke([[22, -10], [34, -15]], 2, dark); stroke([[22, -10], [33, -15]], 1, light); }],
+    [3, ({ rect }) => rect(-11, -34, 24, 1, mid)],
+    [3, ({ rect }) => rect(-13, -17, 28, 1, mid)],
+    [0, ({ stroke }) => { stroke([[1, -46], [-20, -20]], 1, '#a89070'); stroke([[1, -33], [-11, -14]], 1, '#a89070'); }],
+    [0, ({ stroke }) => { stroke([[1, -46], [33, -15]], 1, '#a89070'); stroke([[1, -33], [12, -14]], 1, '#a89070'); }],
+    [2.5, sail(-33, -17, -9, 9, 0, 0.36, 4)],
+    [2.5, sail(-33, -17, -9, 9, 0.36, 0.7, 4)],
+    [2.5, sail(-33, -17, -9, 9, 0.7, 1, 4)],
+    [2.5, sail(-43, -35, -6, 6, 0, 1, 3)],
+    [0.5, ({ rect }) => { for (let y = -36; y < -14; y++) { const f = (y + 36) / 22; const [a, b] = [Math.round(mix(9, 14, f)), Math.round(mix(9, 30, f))]; rect(a, y, b - a + 1, 1, '#d9ccb6'); rect(b, y, 1, 1, '#fff8e8'); } }],
+    [6, ({ rect }) => { rect(-26, -25, 4, 5, dark); rect(-25, -24, 2, 3, '#ffd27a'); rect(-24, -20, 1, 1, dark); }],
+    [6, ({ rect }) => { rect(-21, -8, 43, 1, '#2f8a8a'); for (let x = -19; x < 22; x += 5) rect(x, -8, 1, 1, '#ffe2a0'); }],
+    [6, ({ rect }) => { rect(-7, -53, 8, 4, '#c8434f'); rect(-7, -52, 2, 1, '#ffd98a'); rect(-8, -52, 1, 2, '#a02f40'); }],
+    // At the bow, a golden cat.
+    [7, ({ rect }) => { rect(24, -10, 5, 6, '#7a5420'); rect(25, -9, 3, 4, '#ffd25e'); rect(25, -11, 1, 2, '#ffd25e'); rect(28, -11, 1, 2, '#ffd25e'); rect(28, -8, 1, 1, '#3a2a1a'); }],
+  );
+  return pieces;
+})();
+const shipPlace = { x: 146, y: 222 };
+const shipDrawn = [];
+
+// The ship as far as it is built, painted again only when a piece is added.
+function shipPicture(count) {
+  if (!shipDrawn[count]) {
+    shipDrawn.length = 0; // the older ones are not needed any more
+    const picture = Object.assign(document.createElement('canvas'), { width: 74, height: 64 });
+    const painter = picture.getContext('2d');
+    painter.translate(34, 56);
+    const brush = guestBrush(painter);
+    shipPieces.slice(0, count).map(([depth, draw], i) => [depth + i / 100, draw]).sort((a, b) => a[0] - b[0]).forEach(([, draw]) => draw(brush));
+    shipDrawn[count] = picture;
+  }
+  return shipDrawn[count];
+}
+
+const ship = {
+  pieces: memory.count('pieces', shipPieces.length), launched: memory.count('ships', 40),
+  bringing: null, added: -Infinity, launch: null, preview: false, asked: -Infinity, waved: false,
+};
+const launchSeconds = 27;
+
+// Called when a study session has run to its end.
+function finishSession() {
+  ship.bringing = time;
+}
+
+function launchShip(preview) {
+  if (ship.launch !== null) return;
+  Object.assign(ship, { launch: time, preview, waved: false });
+}
+
+function updateShip() {
+  if (ship.bringing !== null && time - ship.bringing > 3.4) {
+    ship.bringing = null;
+    ship.added = time;
+    ship.pieces = Math.min(shipPieces.length, ship.pieces + 1);
+    memory.set('pieces', ship.pieces);
+  }
+  if (ship.pieces === shipPieces.length && time - ship.added > 5) launchShip(false);
+  if (ship.launch !== null && !ship.waved && time - ship.launch > 9) {
+    ship.waved = true;
+    waveBack();
+  }
+  if (ship.launch === null || time - ship.launch < launchSeconds) return;
+  if (!ship.preview) {
+    Object.assign(ship, { pieces: 0, launched: Math.min(40, ship.launched + 1) });
+    memory.set('pieces', 0);
+    memory.set('ships', ship.launched);
+  }
+  Object.assign(ship, { launch: null, added: time });
+}
+
+// Where the finished ship is, t seconds after the start: [x, y, size, how far the bow is up].
+function shipFlight(t) {
+  const { x, y } = shipPlace;
+  const gate = heavens.shipGate;
+  const slide = guestPhase(t, 3.2, 6.8);
+  if (t < 9) return [mix(x, x + 34, slide), y + Math.sin(slide * Math.PI) * 2 + (t > 6 ? Math.sin(t * 1.7) * 0.8 : 0), 1, t > 3.2 ? Math.sin(slide * Math.PI) * 0.07 : 0];
+  const way = clamp((t - 9) / 14, 0, 1) ** 1.35;
+  const course = [[x + 34, y], [222, 212], [262, 182], [284, 142], [262, 108], [238, 82], [gate.x, gate.y]];
+  const [px, py] = alongCurve(course, way);
+  const [qx, qy] = alongCurve(course, Math.min(1, way + 0.02));
+  return [px, py, mix(1, 0.1, way ** 0.8), way > 0.99 ? 0 : clamp(Math.atan2(py - qy, Math.abs(qx - px) + 2), -0.2, 0.5) * guestPhase(t, 9, 11), qx < px && way > 0.5 ? -1 : 1];
+}
+
+// The slip: beams that run down into the water, with props that hold the hull until the last day.
+function drawSlip() {
+  const { rect, stroke } = guestBrush(ctx);
+  const { x, y } = shipPlace;
+  const gone = ship.launch === null ? 0 : guestPhase(time - ship.launch, 2.2, 3.4);
+  for (const [px, top] of [[-26, 5], [-10, 6], [8, 7], [26, 9]]) {
+    rect(x + px, y + top, 3, 10, '#241d24');
+    rect(x + px, y + top, 2, 9, '#5a4234');
+    ctx.globalAlpha = 0.35;
+    rect(x + px - 1, y + top + 9, 5, 1, '#bcd4e4');
+    ctx.globalAlpha = 1;
+  }
+  stroke([[x - 32, y + 3], [x + 34, y + 8]], 3, '#241d24');
+  stroke([[x - 32, y + 3], [x + 34, y + 8]], 1, '#8f6644');
+  // The props fall away when it leaves.
+  for (const side of [-1, 1]) stroke([[x + side * 27, y + 5], [x + side * (17 + gone * 16), y - 9 + gone * 13]], 1, '#7a5a44');
+  rect(x - 34, y - 22, 2, 26, '#241d24');
+  rect(x - 34, y - 22, 1, 25, '#6a4d3a');
+  rect(x - 33, y - 22, 5, 1, '#6a4d3a');
+  rect(x - 30, y - 21, 3, 4, '#241d24');
+  rect(x - 29, y - 20, 1, 2, light.lantern > 0.5 ? '#ffd27a' : '#c9dcea');
+}
+
+function drawShipyard() {
+  updateShip();
+  const t = ship.launch === null ? -1 : time - ship.launch;
+  const finished = t >= 0;
+  const picture = shipPicture(finished ? shipPieces.length : ship.pieces);
+  const [x, y, size, tilt, way = 1] = finished ? shipFlight(t) : [shipPlace.x, shipPlace.y, 1, 0];
+  const settled = !finished || t < 10;
+  // Its reflection, as long as it is near the water.
+  if (settled) {
+    for (let row = 0; row < 26; row++) {
+      ctx.globalAlpha = 0.3 * (1 - row / 26) * (finished ? 1 - guestPhase(t, 8.6, 10) : 1);
+      ctx.drawImage(picture, 0, 58 - row * 2, 74, 1, Math.round(x) - 34 + Math.round(Math.sin(row * 0.8 + time * 2) * (0.6 + row * 0.06)), Math.round(y) + 5 + row, 74, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+  inThisLight(drawSlip);
+  if (light.lantern > 0.5) {
+    for (const [radius, alpha] of [[9, 0.06], [5, 0.1]]) {
+      ctx.globalAlpha = alpha;
+      drawEllipsePixels(ctx, shipPlace.x - 29, shipPlace.y - 19, radius, radius, '#ffc777');
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (finished && t > 24.2) return;
+  const glow = finished ? guestPhase(t, 0.4, 3) : 0;
+  inThisLight(() => {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (tilt) ctx.rotate(-tilt * way);
+    ctx.scale(size * way, size);
+    ctx.drawImage(picture, -34, -56);
+    ctx.restore();
+  });
+  if (glow > 0) {
+    // Starlight in the sails.
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (tilt) ctx.rotate(-tilt * way);
+    ctx.scale(size * way, size);
+    ctx.globalAlpha = glow * (0.34 + 0.12 * Math.sin(t * 2.2));
+    ctx.drawImage(picture, -34, -56);
+    ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 22; i++) {
+      const age = (t * 0.45 + i / 22) % 1;
+      // First the stars come to the sails; under way they stay behind.
+      const angle = i * 2.4;
+      const away = t < 8 ? (1 - age) * 46 : age * 30;
+      const [sx, sy] = [x + Math.cos(angle) * away * (t < 8 ? 1 : 0.5) - (t < 8 ? 0 : age * 22 * way), y - 28 * size + Math.sin(angle) * away * 0.8 + (t < 8 ? 0 : age * 26)];
+      heavens.starCross(ctx, sx, sy, ['#fff3cf', '#bfe0ff', '#ffd0ee'][i % 3], i % 5 ? 0 : 1, glow * Math.sin(age * Math.PI) * 0.9);
+    }
+  }
+  if (finished && t > 3.4 && t < 7 && Math.floor(t * 3) !== Math.floor((t - 1 / 30) * 3)) addRipple(x + 18, y + 4, 0.8);
+  // Drops fall from the keel when it leaves the water.
+  if (finished && t > 9 && t < 13.5) {
+    for (let i = 0; i < 24; i++) {
+      const age = (t * 1.1 + i / 24) % 1;
+      ctx.globalAlpha = (1 - age) * 0.8;
+      ctx.fillStyle = '#cfe8f8';
+      ctx.fillRect(Math.round(x + (spotNoise(i, 71) - 0.5) * 40 * size), Math.round(y + 2 + age * age * 34), 1, 1 + (i % 2));
+    }
+    ctx.globalAlpha = 1;
+  }
+  drawNewPiece();
+  drawShipCount(finished);
+}
+
+// A finished session leaves the lantern as a spark, crosses the lake and becomes a piece of the ship.
+function drawNewPiece() {
+  if (ship.bringing !== null) {
+    const age = time - ship.bringing;
+    const path = [[284, 209], [262, 176], [204, 164], [shipPlace.x + 6, shipPlace.y - 34], [shipPlace.x, shipPlace.y - 6]];
+    const way = guestPhase(age, 0.2, 3.3);
+    for (let i = 24; i > 0; i--) {
+      const [x, y] = alongCurve(path, way - i * 0.012);
+      ctx.globalAlpha = (1 - i / 25) * 0.7;
+      ctx.fillStyle = i % 3 ? '#8fe6ff' : '#ffffff';
+      ctx.fillRect(Math.round(x + Math.sin(i * 1.9 + time * 6)), Math.round(y), 1, 1);
+    }
+    heavens.starCross(ctx, ...alongCurve(path, way), '#dff8ff', 3, 1);
+  }
+  const age = time - ship.added;
+  if (age < 0 || age > 2.2) return;
+  for (let i = 0; i < 18; i++) {
+    const angle = i / 18 * Math.PI * 2;
+    const out = (1 - (1 - age / 2.2) ** 3) * (16 + i % 4 * 4);
+    heavens.starCross(ctx, shipPlace.x + Math.cos(angle) * out * 1.3, shipPlace.y - 10 + Math.sin(angle) * out, i % 2 ? '#8fe6ff' : '#fff3cf', 0, 1 - age / 2.2);
+  }
+}
+
+function overShip(x, y) {
+  return ship.launch === null && x > shipPlace.x - 34 && x < shipPlace.x + 30 && y > shipPlace.y - (ship.pieces > 45 ? 48 : 22) && y < shipPlace.y + 12;
+}
+
+// Rest the mouse on it, or click it, to read how far it is.
+function drawShipCount(finished) {
+  if (finished) return;
+  const resting = time - pointer.activeAt < 6 && overShip(pointer.x, pointer.y) && !dream.on;
+  if (resting) ship.asked = Math.max(ship.asked, time - 0.4);
+  const age = time - Math.max(ship.asked, ship.added);
+  const alpha = clamp((time - ship.added < 5 ? 5 - (time - ship.added) : 3 - age) * 1.4, 0, 1);
+  if (alpha > 0) drawSkyName(ctx, `${ship.pieces} OF ${shipPieces.length}`, shipPlace.x, shipPlace.y - (ship.pieces > 45 ? 62 : ship.pieces > 3 ? 27 : 12), '#dff4ff', alpha);
+}
+
+// Every ship that has left is a small golden star near the gate, for good.
+function drawShipStars() {
+  const { x, y } = heavens.shipGate;
+  const shine = light.night;
+  if (shine > 0.1) {
+    for (let i = 0; i < ship.launched; i++) {
+      const [angle, away] = [i * 2.4 + 0.7, 7 + Math.sqrt(i) * 4.4];
+      const [sx, sy] = [x + Math.cos(angle) * away, Math.max(VIEW.top + 3, y + Math.sin(angle) * away * 0.62)];
+      heavens.starCross(ctx, sx, sy, '#ffd98a', Math.sin(time * 1.3 + i * 2) > 0.4 ? 2 : 1, shine * 0.95);
+    }
+  }
+  if (ship.launch === null) return;
+  const t = time - ship.launch;
+  heavens.drawGate(ctx, heavens.shipGate, guestEase(clamp(Math.min((t - 15) / 1.6, (26 - t) / 1.4), 0, 1)) * 1.25, time, 11);
+  if (t > 22.4 && t < 24.6) heavens.starCross(ctx, x, y, '#ffe9b0', Math.round(9 * Math.sin((t - 22.4) / 2.2 * Math.PI)), 1);
+}
+
 // ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
 // Every time below is in seconds since he set off, or since he got up to leave.
 const rowanDoor = [366, 198];
@@ -10290,6 +10598,7 @@ function paint(delta) {
   drawLightning();
   drawMeteors();
   drawGreatMeteor();
+  drawShipStars();
   drawFireworks();
   if (guest.action === 'gaze' && starsAreOut()) drawConstellation(ctx, guest.shape, time - guest.actionStarted);
   drawDreamSky();
@@ -10304,6 +10613,7 @@ function paint(delta) {
   drawRainOnLake();
   updateOtherLake(delta);
   drawOtherReflection();
+  drawShipyard();
   inThisLight(drawDeer);
   inThisLight(() => inOwnColors('rider', () => rider.draw(ctx, time, pointer)));
   drawStarVisitor(['autumn']);
@@ -10393,7 +10703,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || overSnore(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || overSnore(x, y) || overShip(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -10450,6 +10760,8 @@ canvas.addEventListener('pointerdown', (event) => {
     clickDoor();
   } else if (overTree(x, y)) {
     shakeTree();
+  } else if (overShip(x, y)) {
+    ship.asked = time;
   } else if (clickAnimals(x, y)) {
     pointer.lastDrag = time;
   } else if (rider.hit(x, y)) {

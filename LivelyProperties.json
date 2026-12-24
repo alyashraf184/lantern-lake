@@ -139,5 +139,10 @@
     "text": "Minutes of break",
     "type": "slider",
     "value": 5
+  },
+  "watchShip": {
+    "type": "button",
+    "value": "Watch a finished ship leave",
+    "text": "The ship you build with study sessions"
   }
 }

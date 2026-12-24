@@ -27,6 +27,8 @@ Small facts about the lake.
 - The northern lights come on about one night in six.
 - The weather is random, and nothing is looked up online.
 - Clicking the lantern starts the study timer.
+- Every finished study session adds a piece to the ship.
+- The ship has 60 pieces, and the last one is a golden cat.
 - Music makes the cat's tail keep time.
 - Deer come to drink on the far shore.
 - An owl sits on the roof at night.
