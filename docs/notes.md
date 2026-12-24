@@ -32,5 +32,7 @@ Small facts about the lake.
 - Clicking Saturn opens a wormhole.
 - Clicking the sun at dawn or sunset starts an eclipse.
 - The constellation on the left changes with the season.
+- Clicking it brings it down to the lake for a while.
+- While it is down here, its stars are missing from the sky.
 - The observatory points at whatever the mouse rests on at night.
 - A train crosses the stone bridge every few minutes.

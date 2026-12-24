@@ -1569,7 +1569,7 @@ function createCelestialSky() {
 
   // ---- What can be pointed at and clicked, and what it does.
   const reactions = new Map();
-  const durations = { moon: 3.5, ringedPlanet: 17, aquaPlanet: 6.4, galaxy: 7, comet: 2.35, blackHole: 12, iss: 1.9, seasonStars: 6, plough: 6 };
+  const durations = { moon: 3.5, ringedPlanet: 17, aquaPlanet: 6.4, galaxy: 7, comet: 2.35, blackHole: 12, iss: 1.9, seasonStars: 3.6, plough: 6 };
 
   function hit(x, y, time) {
     const station = issAt(time);
@@ -1585,6 +1585,7 @@ function createCelestialSky() {
     if ((away[0] / 21) ** 2 + (away[1] / 11) ** 2 <= 1) return { id: 'galaxy', ...targets.galaxy };
     if (starlight() < 0.25) return undefined;
     for (const { id, name, x: left, y: top, stars: points } of constellations()) {
+      if (id === 'seasonStars' && starVisit.kind === season.to) continue; // it is down at the lake
       if (points.some(([px, py]) => closeTo(x, y, { x: left + px, y: top + py }, 5))) return { id, name, x: left + (id === 'plough' ? 17 : 15), y: top + (id === 'plough' ? 8 : 18) };
     }
     for (const star of signatureStars) {
@@ -1603,6 +1604,7 @@ function createCelestialSky() {
     const duration = durations[object.id] || 1.25;
     reactions.set(object.id, { ...object, start: time, duration });
     if (object.id === 'comet') cometHiddenUntil = time + duration;
+    if (object.id === 'seasonStars') callStars(season.to);
     return true;
   }
 
@@ -1629,11 +1631,13 @@ function createCelestialSky() {
         if (progress > 0) pixelSegment(painter, x, y, mix(x, tx, progress), mix(y, ty, progress), tone, strength * 0.65);
         if (progress > 0 && progress < 1) starCross(painter, mix(x, tx, progress), mix(y, ty, progress), tone, 2, strength);
       });
+      const greeting = id === 'seasonStars' ? clamp(1 - (time - starVisit.back) / 1.6, 0, 1) : 0;
       points.forEach(([x, y, own], i) => {
+        if (id === 'seasonStars' && starIsAway(season.to, i)) return;
         const pulse = Math.sin(time * 1.65 + i * 1.1) ** 2;
-        starCross(painter, left + x, top + y, own || tone, own || focus ? 2 : 1, Math.min(1, 0.62 + pulse * 0.2 + strength * 0.3) * shine);
+        starCross(painter, left + x, top + y, own || tone, (own || focus ? 2 : 1) + Math.round(greeting * 3), Math.min(1, 0.62 + pulse * 0.2 + strength * 0.3 + greeting) * shine);
       });
-      if (event) drawSkyName(painter, name, left + (id === 'plough' ? 17 : 9), top + (id === 'plough' ? 17 : 33), tone, strength * clamp((elapsed - 1.6) * 1.5, 0, 1));
+      if (event) drawSkyName(painter, name, left + (id === 'plough' ? 17 : 9), top + (id === 'plough' ? 17 : 33), tone, strength * clamp((elapsed - (id === 'plough' ? 1.6 : 0.9)) * 1.5, 0, 1));
     }
   }
 
@@ -1891,7 +1895,18 @@ function createCelestialSky() {
     return hit(x, y, time)?.id;
   }
 
-  return { draw, click, targets, targetAt, looking, feed };
+  // The night sky as a picture, for those who are made of it, and where the stars of each constellation belong.
+  const nightSky = layer((painter) => {
+    painter.drawImage(atmosphere.variants.night, 0, 0);
+    painter.globalCompositeOperation = 'lighter';
+    painter.globalAlpha = 0.5;
+    painter.drawImage(atmosphere.variants.night, 0, 0);
+    painter.globalAlpha = 1;
+    painter.drawImage(starDust, 0, 0);
+  });
+  const figures = Object.fromEntries(Object.entries(seasonStars).map(([kind, figure]) => [kind, { x: 107, y: 59, ...figure }]));
+
+  return { draw, click, targets, targetAt, looking, feed, starCross, nightSky, figures };
 }
 
 
@@ -4572,7 +4587,7 @@ function drawHearts(ctx, x, y, t, count, length) {
   }
 }
 
-const catSpots = { step: [376, 199], beside: [336, 207], porch: [342, 201], corner: [298, 216], behind: [317, 207] };
+const catSpots = { step: [376, 199], beside: [336, 207], porch: [342, 201], corner: [298, 216], behind: [317, 207], lawn: [396, 225] };
 // Where it likes to be for each pose, and what it does there.
 const catHabits = {
   stand: ['porch', 'sit'], mug: ['beside', 'sit'], cat: ['beside', 'sit'], stars: ['beside', 'back'],
@@ -4639,7 +4654,7 @@ function petCat() {
 // ---- What the cat gets up to. Wiggle the mouse near it and it pounces. Left alone, it hunts a firefly now and then, bats at
 // the fishing line, or steals the fish.
 const catPlay = { kind: null, started: 0, wait: 0, side: 1, prey: [0, 0], reach: 0, height: 0, next: 50 };
-const catRoom = { step: [364, 386], beside: [334, 349], porch: [336, 358], corner: [294, 303], behind: [312, 324] };
+const catRoom = { lawn: [388, 404], step: [364, 386], beside: [334, 349], porch: [336, 358], corner: [294, 303], behind: [312, 324] };
 const catPlaySeconds = { mouse: 3.1, hunt: 3.1, line: 2.6 };
 const wiggle = { x: 0, way: 0, turns: [] };
 const stolenFish = { colors: null, until: 0 };
@@ -4846,6 +4861,7 @@ function drawLapCat(ctx, time, x, y, fussed) {
 
 // On the corner it sits nearer to us than he does, except while a fish on the line swings past its nose.
 function catInFront() {
+  if (dockCat.spot === 'lawn') return true;
   const age = guest.action === 'catch' ? time - guest.actionStarted : 0;
   return dockCat.y > 214 && !(age > 3 && age < 4.5) && !boatIsOut();
 }
@@ -4890,6 +4906,10 @@ function drawTravellingCat(leg) {
 }
 
 function drawRestingCat(habit) {
+  if (habit === 'lion' && starVisit.kind === 'spring') {
+    drawCatWithLion();
+    return;
+  }
   const { x, y } = dockCat;
   const { rect, stroke } = guestBrush(ctx);
   const { palette } = catArt;
@@ -5347,6 +5367,8 @@ const weather = { kind: 'clear', next: 240, hurry: 0, rain: 0, fog: 0, snow: 0, 
 const music = { heard: 0, bass: 0, usual: 0, beat: 0, beatAt: -Infinity, since: 0, quiet: 99, arrivedAt: -Infinity, playing: false };
 // The study timer runs on the computer's clock, so it stays right even when Lively pauses the picture.
 const study = { stage: null, until: 0 };
+// A constellation that has come down to the lake: which season's it is, and when it came.
+const starVisit = { kind: null, started: 0, leaving: Infinity, seated: false, splashes: 0, back: -Infinity };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -6835,7 +6857,9 @@ function drawRainbowOnLake() {
 
 // Where the cat wants to be.
 function catPlace(pose) {
+  if (lionAwaits() && pose !== 'cat') return ['lawn', 'lion'];
   if (riderVisit.started !== null) return ['step', 'sit'];
+  if (orionOnDock() && catHabits[pose][0] === 'corner') return ['beside', 'sit'];
   return weather.rain > 0.3 && pose !== 'cat' ? ['porch', 'curl'] : catHabits[pose];
 }
 
@@ -8529,6 +8553,542 @@ function drawHomeShadow() {
   ctx.globalAlpha = 1;
 }
 
+// ---- The constellations come down. Click the one of the season: its stars let go of the sky, fall to the lake and become
+// a body, a window cut out of the night. Orion fishes from the dock, Leo plays with the cat, Cygnus swims, and Pegasus calls
+// on Moth. Click them, or wait, and they go home.
+const starVisitSeconds = { winter: 58, spring: 42, summer: 47, autumn: 40 };
+// The lines are drawn first. Then the stars let go one by one, and all of them have landed at the end of the fall.
+const starsLetGo = 2.6;
+const starFall = 2.4;
+const starsHome = 2.8;
+
+// Seconds since it landed. Below zero its stars are still falling, and null means that nobody is here.
+function starVisitAge() {
+  return starVisit.kind ? time - starVisit.started - starsLetGo - starFall : null;
+}
+
+function callStars(kind) {
+  if (starVisit.kind) return;
+  Object.assign(starVisit, { kind, started: time, leaving: Infinity, seated: false, splashes: 0 });
+}
+
+function sendStarsHome() {
+  const age = starVisitAge();
+  if (age !== null && age > 1 && starVisit.leaving === Infinity) starVisit.leaving = age;
+}
+
+// Whether a star of this constellation is missing from the sky at the moment.
+function starIsAway(kind, i) {
+  if (starVisit.kind !== kind) return false;
+  const gone = time - starVisit.started - starsLetGo - i * 0.07;
+  return gone > 0 && starVisitAge() - starVisit.leaving < starsHome - 0.5 + i * 0.05;
+}
+
+// While Orion sits on the corner of the dock, the cat has to find another place.
+function orionOnDock() {
+  return starVisit.kind === 'winter' && starVisitAge() > -1 && starVisit.leaving === Infinity;
+}
+
+function lionAwaits() {
+  const age = starVisit.kind === 'spring' ? starVisitAge() : null;
+  return age !== null && age > 0 && starVisit.leaving === Infinity && age < 39.5;
+}
+
+function updateStarVisit() {
+  const age = starVisitAge();
+  if (age === null) return;
+  const { kind } = starVisit;
+  // They cannot stay in daylight.
+  if (starVisit.leaving === Infinity && (age > starVisitSeconds[kind] || (age > 1 && light.day > 0.35 && eclipse.dark < 0.3))) starVisit.leaving = Math.max(1, age);
+  if (kind === 'winter') {
+    const pose = guestPoses[guestRotation.index];
+    const awake = pose !== 'nap' && pose !== 'boat' && !study.stage && riderVisit.started === null;
+    // The two of them fish side by side.
+    if (starVisit.splashes === 0) {
+      starVisit.splashes = 1;
+      if (awake && pose !== 'fishing' && !guestMoving() && !guestRotation.wish) guestRotation.wish = 'fishing';
+    }
+    if (awake && age < starVisit.leaving) guestRotation.since = Math.max(guestRotation.since, time - 20);
+    if (age > 5 && starVisit.splashes < 2) {
+      const next = guestMoving() ? guestPoses[guestRotation.next] : pose;
+      starVisit.splashes = 2;
+      starVisit.seated = !['painting', 'telescope', 'marshmallow'].includes(next) && !['painting', 'telescope', 'marshmallow'].includes(guestMoving() ? pose : next) && riderVisit.started === null;
+    }
+  }
+  if (kind === 'winter' || kind === 'spring') {
+    // The cat is told once when they come and once when they go.
+    const wanted = catPlace(guestPoses[guestRotation.index])[0];
+    if (wanted !== dockCat.spot && !guestMoving() && !guestHoldsCat() && !dockCat.route.length && !dockCat.nextHabit && !stolenFish.colors) sendCat(guestPoses[guestRotation.index], time);
+  }
+  if (age - starVisit.leaving > starsHome) Object.assign(starVisit, { kind: null, back: time });
+}
+
+// A body is a list of groups, drawn from back to front. A group is a list of parts: [points, width] is a line and
+// [x, y, across, down] an oval. The outline of a group hides the lines behind it.
+const spirit = document.createElement('canvas');
+spirit.width = VIEW.width;
+spirit.height = VIEW.height;
+const spiritLines = document.createElement('canvas');
+spiritLines.width = VIEW.width;
+spiritLines.height = VIEW.height;
+
+function drawParts(painter, parts, grow, color) {
+  const { stroke } = guestBrush(painter);
+  for (const part of parts) {
+    if (Array.isArray(part[0])) stroke(part[0], part[1] + grow * 2, color);
+    else drawEllipsePixels(painter, part[0], part[1], part[2] + grow, part[3] + grow, color);
+  }
+}
+
+const spiritTones = { winter: '#a8d0ff', spring: '#ffe2b0', summer: '#b8f0ff', autumn: '#ffd0ee' };
+// Which piece of the night each of them is cut from: how far the sky is moved to lie behind them.
+const spiritSky = { winter: [66, 74], spring: [170, 84], summer: [-24, 88], autumn: [14, 34] };
+
+function drawSpirit(kind, { groups, stars }, alpha) {
+  if (alpha <= 0.02) return;
+  const [body, lines] = [spirit, spiritLines].map((surface) => {
+    const painter = surface.getContext('2d');
+    painter.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
+    painter.globalCompositeOperation = 'source-over';
+    painter.globalAlpha = 1;
+    painter.clearRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+    return painter;
+  });
+  for (const parts of groups) {
+    drawParts(body, parts, 0, '#26307a');
+    lines.globalCompositeOperation = 'source-over';
+    drawParts(lines, parts, 1, spiritTones[kind]);
+    lines.globalCompositeOperation = 'destination-out';
+    drawParts(lines, parts, 0, '#000000');
+  }
+  body.globalCompositeOperation = 'source-atop';
+  body.globalAlpha = 0.86;
+  body.drawImage(heavens.nightSky, spiritSky[kind][0] + Math.sin(time * 0.11) * 9, spiritSky[kind][1]);
+  // Little stars of its own, so it never looks empty.
+  body.fillStyle = '#ffffff';
+  const [mx, my] = stars[1];
+  for (let i = 0; i < 40; i++) {
+    body.globalAlpha = 0.25 + 0.65 * Math.sin(time * (0.8 + spotNoise(i, 3)) + i * 2.1) ** 2;
+    body.fillRect(Math.round(mx + (spotNoise(i, 1) - 0.5) * 48), Math.round(my + (spotNoise(i, 2) - 0.4) * 46), 1, 1);
+  }
+  // A soft light around it, then the body, then its outline.
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [dx, dy, strength] of [[-1, 0, 0.16], [1, 0, 0.16], [0, -1, 0.16], [0, 1, 0.16], [-2, -1, 0.08], [2, 1, 0.08], [-2, 1, 0.08], [2, -1, 0.08]]) {
+    ctx.globalAlpha = alpha * strength;
+    ctx.drawImage(spiritLines, VIEW.left + dx, VIEW.top + dy);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = alpha * 0.94;
+  ctx.drawImage(spirit, VIEW.left, VIEW.top);
+  ctx.globalAlpha = alpha * (0.62 + 0.1 * Math.sin(time * 2));
+  ctx.drawImage(spiritLines, VIEW.left, VIEW.top);
+  ctx.globalAlpha = 1;
+}
+
+// Between two poses of a body, joint by joint.
+const between = (a, b, amount) => a.map((value, i) => (Array.isArray(value) ? between(value, b[i], amount) : mix(value, b[i], amount)));
+
+// How each of them stands at a moment, t seconds after it landed. stars are the places of its stars, in the same order as
+// they have in the sky.
+const starFigures = {
+  // He walks over the water to the dock and fishes for stars. If the corner is taken, he fishes standing in the lake.
+  winter(t) {
+    const walk = guestPhase(t, 1, 5);
+    const seat = starVisit.seated ? guestPhase(t, 5.2, 6.4) * (1 - guestPhase(t, 53.5, 54.6)) : 0;
+    const x = mix(mix(224, 261, walk), 277, seat);
+    const y = mix(209, 213, seat) - Math.sin(seat * Math.PI) * 6;
+    const stride = walk > 0 && walk < 1 ? t * 5.4 : 0;
+    const foot = (side) => [x + side * 3.5 + Math.sin(stride + (side > 0 ? Math.PI : 0)) * (stride ? 4 : 0), 226 - (stride ? Math.max(0, Math.cos(stride + (side > 0 ? Math.PI : 0))) * 3 : 0)];
+    const legs = [-1, 1].map((side) => {
+      const standing = [[x + side * 2.5, y + 2], [mix(x + side * 3, foot(side)[0], 0.5), y + 9], foot(side)];
+      const sitting = [[x + side * 2.5, y + 1], [x + side * 4, y + 4], [x + side * 3.5 + Math.sin(time * 1.3 + side) * 0.8, y + 15]];
+      return between(standing, sitting, seat);
+    });
+    const breath = Math.sin(time * 1.6) > 0.4 ? 0 : 0.6;
+    const [sx, sy] = [x, y - 14 + breath];
+    const { hand, look, wave } = orionRod(t, x, y);
+    const near = [[sx - 6, sy], [(sx - 6 + hand[0]) / 2 - 1, (sy + hand[1]) / 2 + 4], hand];
+    const far = wave > 0 ? [[sx + 6, sy], [sx + 11, sy - 4 * wave], [sx + 11 + Math.sin(time * 9) * 2 * wave, sy - 11 * wave + 6 * (1 - wave)]]
+      : [[sx + 6, sy], [sx + 7, sy + 7], [sx + 1, sy + 10]];
+    const head = [sx + look, sy - 8];
+    const cloak = Math.sin(time * 1.1) * 1.5;
+    return {
+      groups: [
+        [[[[sx + 3, sy + 1], [sx + 8, sy + 9], [sx + 9 + cloak, y + 7]], 6], [[[sx - 1, sy + 1], [sx + 4, y + 8]], 7]],
+        [[legs[1], 4]],
+        [[far, 3]],
+        [[legs[0], 4], [[[sx - 4, sy + 1], [sx + 4, sy + 1]], 5], [[[sx, sy + 2], [sx, y + 1]], 10], [[[sx - 3, y + 3], [sx + 3, y + 3]], 5]],
+        [[...head, 3.6, 4.2], [[head, [sx, sy]], 3]],
+        [[near, 3]],
+      ],
+      stars: [[sx - 6, sy], [sx + 6, sy], [sx - 4, y - 1], [sx, y - 1.6], [sx + 4, y - 2], legs[0][2], legs[1][2], [head[0], head[1] - 1]],
+    };
+  },
+
+  // He bows to the cat, runs from it, lets it win, and lies down with it.
+  spring(t) {
+    const ground = 227;
+    const run = clamp((t - 9.5) / 6, 0, 1);
+    const running = run > 0 && run < 1;
+    const x = 402 + Math.sin(run * Math.PI) * 34;
+    const d = running && run < 0.5 ? 1 : -1;
+    const bow = guestPulse(t, 4, 9.3, 0.6);
+    const roll = guestPulse(t, 15.8, 24, 0.7);
+    const rest = guestPhase(t, 24, 25.5) * (1 - guestPhase(t, 39, 40));
+    const gait = t * 13;
+    const shake = guestPulse(t, 1, 3, 0.4) * Math.sin(time * 16);
+    const jump = running ? Math.abs(Math.sin(gait)) * 2.5 : 0;
+    const chest = [x + d * 8, ground - 11 + bow * 5 + rest * 5 - jump];
+    const rump = [x - d * 8, ground - 11 - bow + rest * 6 - jump + (running ? Math.sin(gait) : 0)];
+    const leg = (from, side, phase) => {
+      const step = running ? Math.sin(gait + phase) * 5 : 0;
+      const lift = running ? Math.max(0, Math.cos(gait + phase)) * 3 : 0;
+      return [from, [from[0] + step * 0.4 - d, (from[1] + ground) / 2], [from[0] + step + side, ground - lift]];
+    };
+    const front = [leg(chest, -d * 2, 0), leg([chest[0] - d * 2, chest[1]], -d * 2, 0.6)].map((points, i) => between(between(points, [chest, [chest[0] + d * 5, ground - 2], [chest[0] + d * (10 - i * 2), ground]], bow), [chest, [chest[0] + d * 3, ground - 2], [chest[0] + d * (10 - i * 3), ground]], rest));
+    const hind = [leg(rump, 1, 2.6), leg([rump[0] + d * 3, rump[1]], 1, 3.2)].map((points, i) => between(points, [rump, [rump[0] + d * 6, ground - 3], [rump[0] + d * (4 + i * 2), ground]], rest));
+    const head = [chest[0] + d * 5 + shake, chest[1] - 6 + bow * 2 + rest * 2 + Math.sin(time * 1.4) * 0.5];
+    const swish = Math.sin(time * (bow > 0.5 || running ? 9 : 1.8)) * (rest ? 1.5 : 3);
+    const tail = [rump, [rump[0] - d * 6, rump[1] - 3 + rest * 5], [rump[0] - d * 9, rump[1] - 9 + rest * 11 + swish * 0.4], [rump[0] - d * 8 - swish * 0.6, rump[1] - 14 + rest * 17 + swish * 0.4]];
+    const awake = { front, hind, head, tail, chest, rump };
+    // On its back, with its paws in the air.
+    const paw = (at, i) => [[x + at, ground - 7], [x + at - 1, ground - 12], [x + at + Math.sin(time * 7 + i * 1.7) * 2.5, ground - 16 + Math.cos(time * 6 + i) * 1.5]];
+    const onBack = {
+      front: [paw(-6, 0), paw(-3, 1)], hind: [paw(5, 2), paw(8, 3)], head: [x - 14, ground - 5 + Math.sin(time * 5) * 0.8],
+      tail: [[x + 9, ground - 4], [x + 14, ground - 2], [x + 18, ground - 2], [x + 21 + swish, ground - 3 - Math.abs(swish)]], chest: [x - 7, ground - 5], rump: [x + 8, ground - 5],
+    };
+    const now = Object.fromEntries(Object.keys(awake).map((name) => [name, between(awake[name], onBack[name], roll)]));
+    const way = roll > 0.5 ? -1 : d;
+    const [hx, hy] = now.head;
+    return {
+      groups: [
+        [[now.tail, 1], [...now.tail[3], 2, 2]],
+        [[now.front[1], 3], [now.hind[1], 3]],
+        [[now.front[0], 3], [now.hind[0], 3], [[now.chest, now.rump], 10], [...now.rump, 5, 5]],
+        [[hx - way, hy, 8, 7.4]],
+        [[hx + way * 2, hy + 1, 4.4, 4], [hx - 4 + way, hy - 6, 1.4, 1.4], [hx + 4 + way, hy - 6, 1.4, 1.4]],
+      ],
+      stars: [now.front[0][2], now.chest, [hx - way * 6, hy + 5], [hx - way * 7, hy - 3], [hx, hy - 7], [hx + way * 6, hy + 1], now.rump, now.hind[0][2], now.tail[3]],
+      face: [hx + way * 2, hy + 1, way, rest > 0.6 || (roll > 0.5 && Math.sin(time * 1.9) > 0)],
+    };
+  },
+
+  // She comes in low with her wings wide, swims a slow round, and takes off again.
+  summer(t) {
+    const land = guestPhase(t, 0, 3.2);
+    const off = guestPhase(t, 41, 46.5);
+    const swim = clamp((t - 3) / 38, 0, 1);
+    const round = Math.sin(swim * Math.PI * 2 + 0.6);
+    const [startX, startY] = [246, 204];
+    const lakeX = 196 + round * 40;
+    const x = mix(startX, lakeX, land) - off * 64;
+    const y = mix(startY, 221 + Math.cos(swim * Math.PI * 2 + 0.6) * 5, land) + Math.sin(time * 1.2) * 0.5 - off ** 1.6 * 34;
+    const d = off > 0 || t < 3.2 ? -1 : Math.cos(swim * Math.PI * 2 + 0.6) > 0 ? 1 : -1;
+    const open = Math.max(1 - guestPhase(t, 2.6, 4), guestPhase(t, 40, 41.2), guestPulse(t, 21, 23.6, 0.5));
+    const beat = Math.sin(t * (off > 0 ? 9 : t < 2.4 ? 5 : 11)) * (t < 2.8 || t > 40 || (t > 21 && t < 23.6) ? 1 : 0);
+    const dip = guestPulse(t, 11, 14.5, 0.8) + guestPulse(t, 30, 33.5, 0.8);
+    const reach = Math.max(off, 1 - land);
+    const neckUp = [[x + d * 7, y - 2], [x + d * 12, y - 6], [x + d * 9, y - 12], [x + d * 12, y - 18]];
+    const neckDown = [[x + d * 7, y - 2], [x + d * 13, y - 7], [x + d * 17, y - 3], [x + d * 17, y + 3]];
+    const neckOut = [[x + d * 7, y - 2], [x + d * 13, y - 5], [x + d * 18, y - 7], [x + d * 23, y - 8]];
+    const neck = between(between(neckUp, neckDown, dip), neckOut, reach);
+    const head = neck[3];
+    const beak = [head[0] + d * 5, head[1] + (dip > 0.5 ? 2 : 1)];
+    const wing = (far) => {
+      const root = [x + d * 2, y - 4];
+      const up = [x - d * (4 + (far ? -8 : 0)), y - 16 - beat * 9];
+      const tip = [x - d * (13 + (far ? -10 : 0)), y - 24 - beat * 13];
+      return between([root, [x - d * 4, y - 7], [x - d * 12, y - 5]], [root, up, tip], open);
+    };
+    const [near, away] = [wing(false), wing(true)];
+    const feathers = ([root, mid, tip], width) => [[[root, mid, tip], width], [[root, between(mid, [x - d * 9, y - 5], 0.35), between(tip, [x - d * 15, y - 6], 0.4 * open)], width], [[root, [x - d * 10, y - 4]], 4]];
+    return {
+      groups: [
+        feathers(away, 2),
+        [[neck, 2], [...head, 2.4, 1.8], [[head, beak], 1]],
+        [[x, y - 1, 12, 5], [[[x - d * 9, y - 2], [x - d * 15, y - 6]], 4]],
+        feathers(near, 3),
+      ],
+      stars: [[x - d * 15, y - 6], [x, y - 2], neck[1], beak, near[1], away[1], away[2], near[2]],
+      water: land > 0.8 && off < 0.25 ? y + 4 : null,
+      way: d,
+    };
+  },
+
+  // He lands on the far shore, greets Moth, rears up and gallops away into the sky.
+  autumn(t) {
+    const ground = 184;
+    const land = guestPhase(t, 0, 2.4);
+    const near = guestPhase(t, 3, 6.5);
+    const off = guestPhase(t, 33, 39.5);
+    const rear = guestPulse(t, 16.5, 21.5, 1);
+    const canter = guestPulse(t, 23, 32, 0.6);
+    const round = clamp((t - 23) / 9, 0, 1);
+    const x = mix(250, mix(232, 226, near), land) + Math.sin(round * Math.PI) * 26 - off * 92;
+    const d = canter > 0 && round < 0.5 && round > 0 ? 1 : -1;
+    const lift = (1 - land) * 58 + off ** 1.7 * 74;
+    const moving = (t > 3 && t < 6.5) || (round > 0 && round < 1) || off > 0;
+    const gait = t * (canter > 0 || off > 0 ? 11 : 6);
+    const hop = canter > 0 || off > 0 ? Math.abs(Math.sin(gait * 0.5)) * 3 : 0;
+    const back = ground - 14 - lift - hop;
+    const rump = [x - d * 8, back + rear * 3];
+    const chest = [x + d * 7 - d * rear * 4, back - rear * 9];
+    const greet = guestPulse(t, 7, 15, 0.8);
+    const neck = [chest, [chest[0] + d * 5, chest[1] - 7 + greet], [chest[0] + d * 8, chest[1] - 13 + greet * 2 + Math.sin(time * 1.7) * 0.5]];
+    const head = neck[2];
+    const nose = [head[0] + d * 7, head[1] + 4 + (greet > 0.5 && Math.sin(time * 3) > 0.5 ? 1 : 0)];
+    const leg = (from, phase, front) => {
+      const fly = lift > 3 ? 1 : 0;
+      const step = moving ? Math.sin(gait + phase) * (canter > 0 || off > 0 ? 7 : 4) : 0;
+      const up = moving ? Math.max(0, Math.cos(gait + phase)) * 3 : 0;
+      const foot = [from[0] + step, (fly ? from[1] + 13 : ground) - up];
+      const points = [from, [mix(from[0], foot[0], 0.4) + (front ? d : -d), (from[1] + foot[1]) / 2], foot];
+      if (!front || !rear) return points;
+      const kick = Math.sin(time * 9 + phase) * 1.5;
+      return between(points, [from, [from[0] + d * 7, from[1] + 1 + kick], [from[0] + d * 8, from[1] + 8 + kick]], rear);
+    };
+    const open = Math.max(1 - guestPhase(t, 2, 3.4), rear, guestPhase(t, 31, 32.6), 0.12);
+    const beat = open > 0.9 ? Math.sin(t * (off > 0 || t < 2.4 ? 8 : 4)) : 0;
+    const wing = (far) => {
+      const root = [mix(chest[0], rump[0], 0.3), mix(chest[1], rump[1], 0.3) - 3];
+      const shut = [[root[0] - d * 5, root[1] - 1], [root[0] - d * 14, root[1] + 2]];
+      const wide = [[root[0] - d * (far ? -3 : 4), root[1] - 12 - beat * 6], [root[0] - d * (far ? 4 : 15), root[1] - 23 - beat * 11]];
+      const [mid, tip] = between(shut, wide, open);
+      return [root, mid, tip];
+    };
+    const feathers = ([root, mid, tip], width) => [[[root, mid, tip], width], ...[0.3, 0.6].map((down) => [[root, between(mid, [root[0] - d * 8, root[1]], down), between(tip, [root[0] - d * 12, root[1] - 1], down)], width])];
+    const [wingNear, wingFar] = [wing(false), wing(true)];
+    const flow = moving ? 3 : 0;
+    const tail = [rump, [rump[0] - d * (5 + flow), rump[1] - 2], [rump[0] - d * (8 + flow * 2), rump[1] + 5 - flow], [rump[0] - d * (8 + flow * 3) + Math.sin(time * 2) * 1.2, rump[1] + 11 - flow * 2]];
+    const legs = [leg(chest, 0, true), leg([chest[0] - d * 2, chest[1]], 1.1, true), leg(rump, 2.9, false), leg([rump[0] + d * 3, rump[1]], 4, false)];
+    return {
+      groups: [
+        feathers(wingFar, 2),
+        [[legs[1], 2], [legs[3], 2]],
+        [[tail, 2]],
+        [[legs[0], 2], [legs[2], 2], [[chest, rump], 8], [...rump, 5, 5], [neck, 5], [[head, nose], 3], [[[head[0], head[1] - 2], [head[0] - d, head[1] - 5]], 1]],
+        [[[[head[0] - d * 2, head[1] - 2], [neck[1][0] - d * 4, neck[1][1]], [chest[0] - d * 5, chest[1] - 4]], 2]],
+        feathers(wingNear, 2),
+      ],
+      stars: [rump, wingNear[1], chest, legs[2][2], neck[1], head, nose],
+    };
+  },
+};
+
+// ---- Orion's rod: a line of light, with a star for a float. Every ten seconds a star bites; he pulls it out of the lake
+// and throws it back up to where it belongs.
+function orionRod(t, x, y) {
+  const shoulder = [x - 6, y - 14];
+  const ready = guestPhase(t, 6.6, 7.4) * (1 - guestPhase(t, 52, 53));
+  const cast = guestPhase(t, 7.4, 8.4);
+  const turn = (t - 11) / 10.4;
+  const catching = t > 11 && turn < 4 ? (turn % 1) * 10.4 : -1;
+  const pull = catching < 0 ? 0 : guestKeys(catching, [[0, 0], [0.5, 0.25], [0.8, 0], [1.2, 0.5], [2.6, 1], [4.2, 1], [5, 0]]);
+  const toss = catching < 0 ? 0 : guestPulse(catching, 3.6, 4.9, 0.35);
+  const hand = between(between([x - 4, y - 2], [x - 9, y - 6], ready), [x - 8, y - 17], Math.max(pull * 0.35, toss));
+  const back = t > 6.8 && t < 7.8 ? Math.sin((t - 6.8) * Math.PI) : 0;
+  const tip = [hand[0] - mix(8, 19, ready) + back * 22, hand[1] - mix(4, 15, ready) - pull * 5 - back * 5];
+  return {
+    shoulder, hand, tip, ready, cast, catching, pull, count: Math.floor(turn),
+    float: [238, 233], look: ready > 0.5 && toss < 0.5 ? -1 : 0, wave: guestPulse(t, 54.8, 58, 0.4),
+  };
+}
+
+function drawOrionRod(t, alpha) {
+  const figure = starVisit.seated ? guestPhase(t, 5.2, 6.4) * (1 - guestPhase(t, 53.5, 54.6)) : 0;
+  const x = mix(261, 277, figure);
+  const { hand, tip, ready, cast, catching, pull, float, count } = orionRod(t, x, mix(209, 213, figure));
+  if (ready <= 0) return;
+  const { rect, stroke } = guestBrush(ctx);
+  ctx.globalAlpha = alpha * ready;
+  stroke([hand, tip], 1, '#dcecff');
+  ctx.globalAlpha = alpha * ready * 0.35;
+  stroke([[hand[0], hand[1] + 1], [tip[0], tip[1] + 1]], 1, '#7fa9ff');
+  const lifted = catching > 1.2 && catching < 4 ? guestPhase(catching, 1.2, 2.8) : 0;
+  const nibble = catching > 0 && catching < 0.8 ? Math.abs(Math.sin(catching * 12)) * 1.5 : 0;
+  const end = [mix(mix(tip[0], float[0], cast), tip[0] - 1, lifted), mix(mix(tip[1] + 3, float[1] + Math.sin(time * 1.8) * 0.7 + nibble, cast), tip[1] + 9, lifted)];
+  for (let i = 0; i <= 44; i++) {
+    const f = i / 44;
+    ctx.globalAlpha = alpha * ready * 0.4;
+    rect(mix(tip[0], end[0], f), mix(tip[1], end[1], f) + Math.sin(f * Math.PI) * 4 * cast * (1 - pull), 1, 1, '#cfe2ff');
+  }
+  const thrown = catching > 3.9 ? (catching - 3.9) / 2.2 : -1;
+  if (thrown < 0 || catching > 6.2 || catching < 0) heavens.starCross(ctx, end[0], end[1], lifted ? '#ffe9b0' : '#ffffff', lifted ? 3 : 1, alpha * ready);
+  // The splash when it leaves the water, and its way home.
+  if (catching > 1.2 && catching < 1.25) addRipple(float[0], float[1], 0.7);
+  if (thrown >= 0 && thrown < 1.25) {
+    const goal = [214 + count * 31, 66 + (count * 17) % 25];
+    const way = Math.min(1, thrown);
+    const path = [[tip[0], tip[1] + 6], [tip[0] - 12, tip[1] - 34], [goal[0] - 6, goal[1] + 24], goal];
+    for (let i = 14; i >= 0; i--) {
+      const [px, py] = alongCurve(path, way - i * 0.018);
+      ctx.globalAlpha = alpha * (1 - i / 15) * (thrown > 1 ? 0 : 0.8);
+      rect(px, py, 1, 1, '#ffe9b0');
+    }
+    const [px, py] = alongCurve(path, way);
+    heavens.starCross(ctx, px, py, '#ffe9b0', thrown > 1 ? Math.round(6 - (thrown - 1) * 20) : 2, alpha * (thrown > 1 ? 1 - (thrown - 1) * 4 : 1));
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Where they are drawn: Pegasus on the far shore, Cygnus on the lake, the other two in front of the house.
+function drawStarVisitor(kinds) {
+  const { kind, leaving } = starVisit;
+  if (!kinds.includes(kind)) return;
+  const age = starVisitAge();
+  const t = Math.min(age, leaving);
+  const alpha = clamp(Math.min((age + 0.25) / 0.7, 1 - (age - leaving) / 0.6), 0, 1);
+  if (alpha <= 0) return;
+  const figure = starFigures[kind](Math.max(0, t));
+  if (figure.water) {
+    // Her picture in the lake, and the light she leaves behind on it.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(VIEW.left, figure.water, VIEW.width, VIEW.bottom - figure.water);
+    ctx.clip();
+    drawSpirit(kind, figure, 0.001);
+    const base = Math.round(figure.water);
+    for (let row = 0; row < 24; row++) {
+      ctx.globalAlpha = alpha * (0.34 - row * 0.012);
+      const source = base - Math.round(row * 1.25) - 1 - VIEW.top;
+      ctx.drawImage(spiritLines, 0, source, VIEW.width, 1, VIEW.left + Math.round(Math.sin(row * 0.8 + time * 2.2) * (1 + row * 0.08)), base + row, VIEW.width, 1);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+  drawSpirit(kind, figure, alpha);
+  if (figure.face) {
+    // Two eyes and a nose, so that the cat knows where to look.
+    const [x, y, way, shut] = figure.face.map((value) => (typeof value === 'number' ? Math.round(value) : value));
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#fff2cf';
+    for (const eye of [-2, 1]) ctx.fillRect(x + eye + (way > 0 ? 1 : 0), y - 1 + (shut ? 1 : 0), shut ? 2 : 1, 1);
+    ctx.fillRect(x + way * 2, y + 2, 1, 1);
+    ctx.globalAlpha = 1;
+  }
+  if (kind === 'winter') drawOrionRod(t, alpha);
+  figure.stars.forEach(([x, y], i) => {
+    const own = heavens.figures[kind].stars[i][2] || spiritTones[kind];
+    heavens.starCross(ctx, x, y, own, 1 + (i % 3 === 0 || Math.sin(time * 1.4 + i * 1.3) > 0.7 ? 1 : 0), alpha);
+  });
+  ctx.globalAlpha = 1;
+  if (kind === 'summer') leaveStarWake(figure, t);
+}
+
+// Small stars stay behind on the water where she has been.
+const starWake = [];
+
+function leaveStarWake(figure, t) {
+  const [x, y] = figure.stars[1];
+  const last = starWake[starWake.length - 1];
+  if (figure.water && t < 41 && (!last || Math.hypot(last.from - x, last.y - figure.water) > 4)) starWake.push({ from: x, x: x - figure.way * 12 + (random() - 0.5) * 6, y: figure.water + random() * 6 - 1, at: time });
+  if (t > 1.9 && starVisit.splashes < 1) {
+    starVisit.splashes = 1;
+    for (let i = 0; i < 4; i++) addRipple(x + 12 - i * 9, y + 4, 0.9 - i * 0.12);
+  }
+}
+
+function drawStarWake() {
+  while (starWake.length && time - starWake[0].at > 9) starWake.shift();
+  for (const { x, y, at } of starWake) {
+    const age = time - at;
+    if (!isWaterAt(Math.round(x), Math.round(y))) continue;
+    const fade = clamp(Math.min(age * 2, (9 - age) / 5), 0, 1);
+    const twinkle = Math.sin(time * 1.6 + at * 7);
+    if (twinkle > 0.55) heavens.starCross(ctx, x, y, spiritTones.summer, 1, fade * 0.8);
+    ctx.globalAlpha = fade * (0.55 + 0.35 * twinkle);
+    ctx.fillStyle = spiritTones.summer;
+    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The stars on their way down, or on their way home, each with a tail of light.
+function drawFallingStars() {
+  const { kind, started, leaving } = starVisit;
+  if (!kind) return;
+  const age = starVisitAge();
+  const home = age - leaving;
+  if (age > 0.4 && home < 0) return;
+  const { x: left, y: top, stars: sky } = heavens.figures[kind];
+  const goals = starFigures[kind](clamp(age, 0, leaving)).stars;
+  sky.forEach(([dx, dy, own], i) => {
+    const tone = own || spiritTones[kind];
+    const [from, to] = [[left + dx, top + dy], goals[i]];
+    const way = home >= 0 ? clamp((home - 0.3 - i * 0.05) / (starsHome - 0.9), 0, 1) : clamp((time - started - starsLetGo - i * 0.07) / (starFall - 0.6), 0, 1);
+    if (way <= 0 || (way >= 1 && (home >= 0 || age > 0))) return;
+    const [start, end] = home >= 0 ? [to, from] : [from, to];
+    const side = (i % 2 ? 1 : -1) * (8 + i * 2);
+    const path = [start, [mix(start[0], end[0], 0.3) + side, mix(start[1], end[1], 0.3) - 8], [mix(start[0], end[0], 0.72) - side * 0.5, mix(start[1], end[1], 0.72)], end];
+    const eased = way ** (home >= 0 ? 1.5 : 1.35);
+    for (let step = 16; step > 0; step--) {
+      const at = eased - step * 0.014;
+      if (at < 0) continue;
+      const [px, py] = alongCurve(path, at);
+      ctx.globalAlpha = (1 - step / 17) * 0.7;
+      ctx.fillStyle = tone;
+      ctx.fillRect(Math.round(px), Math.round(py), 1, 1);
+    }
+    const [px, py] = alongCurve(path, eased);
+    heavens.starCross(ctx, px, py, tone, 2, 1);
+  });
+  ctx.globalAlpha = 1;
+}
+
+function overStarVisitor(x, y) {
+  const age = starVisitAge();
+  if (age === null || age < 0.5 || starVisit.leaving !== Infinity) return false;
+  return starFigures[starVisit.kind](age).stars.some(([sx, sy]) => Math.hypot(x - sx, y - sy) < 7);
+}
+
+// The cat and the lion, in the cat's own coordinates. It creeps up, hunts the star at the end of his tail, dances on his
+// stomach, and goes to sleep against him.
+function drawCatWithLion() {
+  const t = Math.min(starVisitAge(), starVisit.leaving);
+  const { rect } = guestBrush(ctx);
+  const [homeX, y] = catSpots.lawn;
+  const shadow = (x) => {
+    ctx.globalAlpha = 0.35;
+    rect(x - 6, y - 1, 13, 1, '#302d38');
+    ctx.globalAlpha = 1;
+  };
+  const tail = (x, ground, side, lift = 0) => drawCatTail(ctx, [[x - side * 6, ground - 5], [x - side * 9, ground - 7], [x - side * 11, ground - 10 - lift]]);
+  const run = clamp((t - 9.7) / 6, 0, 1);
+  if (t > 6 && t < 9.7) {
+    const shuffle = t > 7 ? Math.round(Math.sin(time * 30) * 0.8) : 0;
+    shadow(homeX);
+    tail(homeX + shuffle, y, 1, Math.sin(time * 18) * 2);
+    drawCatSprite(ctx, 'walk', homeX + shuffle, y + 1, 1);
+  } else if (run > 0 && run < 1) {
+    // Always a little behind him.
+    const x = homeX + Math.sin(Math.max(0, run - 0.05) * Math.PI) * 30;
+    const side = run < 0.55 ? 1 : -1;
+    const hop = Math.abs(Math.sin(t * 7)) * 5;
+    shadow(x);
+    tail(x, y - hop, side, 2);
+    drawCatSprite(ctx, hop > 1.5 ? 'leap' : 'walk', x, y - hop, side);
+  } else if (t >= 15.7 && t < 24.2) {
+    const climb = guestPhase(t, 16.6, 17.2) * (1 - guestPhase(t, 23.4, 24));
+    const x = homeX + 24 * climb;
+    const beat = Math.abs(Math.sin(t * 5)) * 3 * (climb === 1 ? 1 : 0);
+    const ground = y - 8 * climb - beat - Math.sin(climb * Math.PI) * 8;
+    if (!climb) shadow(x);
+    drawCatTail(ctx, [[x + 4, ground - 2], [x + 8, ground - 4], [x + 9 + Math.sin(time * 6) * 2, ground - 10]]);
+    const [left, top] = drawCatSprite(ctx, climb > 0 && climb < 1 ? 'leap' : 'sit', x, ground, climb > 0 && climb < 1 ? 1 : -1);
+    if (climb === 1 || climb === 0) drawCatEyes(left, top, -1);
+  } else if (t >= 25) {
+    const x = homeX + 9;
+    drawLapCat(ctx, time, x, y + 1, false);
+    if (t > 26 && t < 29.5) drawHearts(ctx, x + 4, y - 14, t - 26, 3, 3);
+  } else {
+    shadow(homeX);
+    drawCatTail(ctx, [[homeX + 4, y - 2], [homeX + 7, y - 2], [homeX + 9, y - 4], [homeX + 8 + Math.sin(time * 3) * 2, y - 8]]);
+    const [left, top] = drawCatSprite(ctx, 'sit', homeX, y);
+    rect(left + 6, top + 4, 1, 1, catArt.palette.p);
+    drawCatEyes(left, top - 1, 1);
+  }
+}
+
 // ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
 // Every time below is in seconds since he set off, or since he got up to leave.
 const rowanDoor = [366, 198];
@@ -8868,6 +9428,7 @@ function paint(delta) {
   aurora.amount = clamp(aurora.amount + (auroraTonight() ? delta : -delta) / 16, 0, 1);
   updateGuest(delta);
   updateRiderVisit();
+  updateStarVisit();
   heavens.draw(ctx, time, pointer);
   drawSun();
   drawCloudBank();
@@ -8892,17 +9453,21 @@ function paint(delta) {
   drawRainOnLake();
   inThisLight(drawDeer);
   inThisLight(() => rider.draw(ctx, time, pointer));
+  drawStarVisitor(['autumn']);
   drawFarFog();
   wildlife.drawFish(ctx, time, delta, pointer);
   drawAfloat();
   drawRipples();
   drawPebble();
   inThisLight(() => drawDucks(delta));
+  drawStarWake();
+  drawStarVisitor(['summer']);
   drawSmoke(time);
   drawCabinNow();
   inThisLight(drawMooredBoat);
   inThisLight(drawOwl);
   inThisLight(() => drawCat(false), 0.35);
+  drawStarVisitor(['winter', 'spring']);
   if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
   inThisLight(drawRowan);
   inThisLight(drawGuest);
@@ -8914,6 +9479,7 @@ function paint(delta) {
   drawFishDance();
   drawCatPrey();
   wildlife.drawFireflies(ctx, time, delta, pointer);
+  drawFallingStars();
   drawReeds(time);
   drawEclipseShade();
   drawFallingWeather();
@@ -8960,7 +9526,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -8981,6 +9547,8 @@ canvas.addEventListener('pointerdown', (event) => {
   const { x, y } = pointer;
   if (overCat(x, y)) {
     petCat();
+  } else if (overStarVisitor(x, y)) {
+    sendStarsHome();
   } else if (overLantern(x, y)) {
     toggleStudy();
   } else if (overFestive(x, y) && !overGuest(x, y)) {

@@ -47,11 +47,24 @@ Rest the mouse on something in the sky to read its name. At night the observator
 | Comet | It breaks into pieces |
 | Moon | The shadow of the earth turns it copper red, and day and night swap |
 | Sun, at dawn or sunset | The moon slides in front of it: a total eclipse, with the lanterns coming on |
-| Constellation | Its lines and its name appear. Orion, Leo, Cygnus and Pegasus take turns with the seasons, and the Plough is always there |
+| Constellation | Its lines and its name appear, and then [it comes down](#the-constellations-come-down). Orion, Leo, Cygnus and Pegasus take turns with the seasons. The Plough is always there, and stays in the sky |
 
 A shooting star that passes too close to the black hole is bent, or swallowed.
 
 ![A star falls into the black hole, a star explodes in the galaxy, visitors come through the wormhole, and an eclipse](docs/secrets.png)
+
+### The constellations come down
+
+At night, click the constellation above the mountain on the left. Its stars let go of the sky, fall to the lake and become a body cut out of the night. Each season has its own visitor:
+
+| Season | Visitor | What it does |
+| --- | --- | --- |
+| Winter | Orion, the hunter | He sits down on the dock and fishes for stars. The ones he catches he throws back up |
+| Spring | Leo, the lion | He plays with the cat on the grass, and loses |
+| Summer | Cygnus, the swan | She swims around the lake and leaves a trail of stars |
+| Autumn | Pegasus, the winged horse | He lands on the far shore and greets Moth, the pony |
+
+They stay for less than a minute. Click them to send them home sooner.
 
 ## The mountains
 
