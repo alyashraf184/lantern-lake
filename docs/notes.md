@@ -29,6 +29,8 @@ Small facts about the lake.
 - Deer come to drink on the far shore.
 - An owl sits on the roof at night.
 - Ducks cross the lake by day.
+- Sometimes the lake reflects another lake, half a year and half a day away.
+- Holding the mouse button on the water goes there.
 - The black hole is worked out once, when the page opens, by following rays of light around it.
 - Clicking the black hole feeds it a star.
 - A second star, within a minute, makes a whole year go by.

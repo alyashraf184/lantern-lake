@@ -5389,6 +5389,12 @@ const yearSeconds = 34;
 const yearDays = 6; // one day and one night for every two months, so that the light never changes in a hurry
 // The lake inside the laptop. depth is how many lakes deep the camera is, speed how fast it goes, and goal where it stops.
 const dive = { started: -Infinity, depth: 0, speed: 0, goal: 0, landed: null };
+// The other lake, on the other side of the water. inside says that we are there, kept is the world we are not in, amount is
+// how much of it shows in the water by itself, and grown how far a held mouse button has opened it.
+const otherLake = {
+  inside: false, kept: null, entered: 0, started: -Infinity, next: 260, amount: 0, grown: 0, holding: null, at: [0, 0],
+  pictured: -Infinity, wanted: false, flipped: -Infinity, mirrored: false,
+};
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -5431,7 +5437,7 @@ function moonPath(side, now, goal) {
 function clickMoon() {
   if (yearRunning()) return;
   if (moonSwitch.side && time - moonSwitch.started < 0.4) return;
-  const now = light.hour;
+  const now = otherLake.inside ? (light.hour + 12) % 24 : light.hour;
   const side = moonSwitch.side ? (moonSwitch.side === 'day' ? 'night' : 'day') : now >= 8 && now < 18.1 ? 'night' : 'day';
   const real = settingHour();
   Object.assign(moonSwitch, { side, started: time, path: moonPath(side, now, settledSide(real) === side ? real : side === 'day' ? 12 : 21) });
@@ -5440,6 +5446,10 @@ function clickMoon() {
 }
 
 function clockHour() {
+  return otherLake.inside && !yearRunning() ? (ownHour() + 12) % 24 : ownHour();
+}
+
+function ownHour() {
   if (yearRunning() && !reducedMotion.matches) return byHour(yearHours, yearDay());
   const real = settingHour();
   if (!moonSwitch.side) return real;
@@ -5469,7 +5479,9 @@ function yearGone() {
 }
 
 function lakeDate() {
-  return yearRunning() ? new Date(year.from + yearGone() * year.length) : new Date();
+  if (yearRunning()) return new Date(year.from + yearGone() * year.length);
+  // The other lake is half a year away. Ten days more, and the moon is the other way round as well.
+  return otherLake.inside ? new Date(Date.now() + 192 * 86400000) : new Date();
 }
 
 // Dawn and sunset get the most time. The dead of night, when the house is dark, is left out.
@@ -5482,9 +5494,9 @@ function yearDay() {
 
 function startYear() {
   if (yearRunning()) return;
-  const now = new Date();
+  const now = lakeDate();
   // If the season was chosen in the settings, the year begins in the middle of that one.
-  const from = settings.season > 0 ? new Date(now.getFullYear(), settings.season * 3, 15) : now;
+  const from = settings.season > 0 ? new Date(now.getFullYear(), (settings.season + (otherLake.inside ? 2 : 0)) * 3, 15) : now;
   Object.assign(year, {
     started: time, from: from.getTime(), length: new Date(from.getFullYear() + 1, from.getMonth(), from.getDate(), from.getHours(), from.getMinutes()) - from,
     day: light.hour < 5.75 ? 0 : byHour(yearHours.map(([at, hour]) => [hour, at]), light.hour), before: { ...weather, at: time }, greeted: false, shook: '',
@@ -7380,12 +7392,12 @@ const baseReeds = foreground.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT).
 function updateSeason() {
   const now = lakeDate();
   const racing = yearRunning();
-  const key = [racing, settings.season, now.getMonth(), now.getDate()].join();
+  const key = [racing, otherLake.inside, settings.season, now.getMonth(), now.getDate()].join();
   if (key === season.key) return;
   const before = [season.from, season.to, season.amount].join();
   season.key = key;
   if (settings.season > 0 && !racing) {
-    const chosen = seasonNames[settings.season - 1];
+    const chosen = seasonNames[(settings.season + (otherLake.inside ? 1 : 3)) % 4];
     Object.assign(season, { from: chosen, to: chosen, amount: 1 });
   } else {
     const index = Math.floor((now.getMonth() + 10) % 12 / 3);
@@ -9306,6 +9318,265 @@ function drawCatWithLion() {
   }
 }
 
+// ---- The other lake. Now and then the reflection is wrong: when it is night up here, it is day down there, in the season
+// half a year away, and somebody else sits on the dock. Hold the mouse on the water and the picture turns over into that
+// world, where left is right. Hold again, or wait, to come back.
+const otherSeconds = 44; // how long the wrong reflection stays
+const flipSeconds = 4.8;
+const canvasOfView = () => Object.assign(document.createElement('canvas'), { width: VIEW.width, height: VIEW.height });
+const [otherPicture, otherFigure, worldBefore] = [canvasOfView(), canvasOfView(), canvasOfView()];
+
+// The colours of the people over there: she has red hair and a yellow raincoat, the cat is black, and the pony is brown.
+const otherColors = {
+  cat: {
+    '#2d2b3a': '#11111b', '#c5c6d0': '#34344a', '#a0a1b3': '#28283a', '#dddee5': '#3f3f58', '#f2f1f2': '#4c4c68', '#83849a': '#222232', '#55536a': '#191926',
+    '#1d4f9e': '#b5721a', '#3fa9ff': '#ffc83f',
+  },
+  rider: {
+    '#235a50': '#5f2340', '#3b8f6c': '#a33a5c', '#6cc08b': '#dc6f86', '#e4e6ef': '#8f5f3e', '#b3b7cb': '#744a32', '#ffffff': '#ad7a4e',
+    '#8b8fa8': '#5d3b28', '#7479a0': '#4c3022', '#c9ccdb': '#8f5f3e', '#5b4a5e': '#33201a',
+  },
+};
+otherColors.person = {
+  ...otherColors.cat,
+  '#545665': '#7c3122', '#696d7f': '#a94a2a', '#858999': '#c9653a', '#a1a2aa': '#e88f55', '#3e3d50': '#6a2a20', '#757070': '#8a5a3a',
+  '#1d1c23': '#b0785c', '#353239': '#a06c54', '#242129': '#9c6550', '#6d687b': '#bb8566', '#958586': '#c08a6c', '#8c818a': '#b57d65', '#a46667': '#c9574e',
+  '#8c8183': '#d9a63c', '#716a77': '#b9852e', '#645f6c': '#a27429', '#958881': '#e3b550', '#79747a': '#c9952f', '#63616e': '#9b6d28', '#b09987': '#f3d27c',
+  '#77717a': '#c9952f', '#4e4957': '#80591f', '#a19492': '#f3d27c', '#383440': '#80591f', '#413d49': '#80591f', '#46434e': '#f7e2a4', '#3c3945': '#80591f',
+  '#393747': '#2c4470', '#484656': '#3a5788', '#585364': '#5273a8', '#bd4740': '#3a9aa0', '#e88a70': '#86d6cc', '#7c2a36': '#1f5a6a',
+};
+const otherInks = Object.fromEntries(Object.entries(otherColors).map(([who, colors]) => [who, new Map(Object.entries(colors))]));
+const plainFill = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'fillStyle');
+
+// Draws somebody. In the other lake every colour is looked up in the list of that world first.
+function inOwnColors(who, draw) {
+  if (!otherLake.inside) {
+    draw();
+    return;
+  }
+  const painter = ctx;
+  Object.defineProperty(painter, 'fillStyle', {
+    configurable: true,
+    get() { return plainFill.get.call(this); },
+    set(color) { plainFill.set.call(this, otherInks[who].get(color) || color); },
+  });
+  draw();
+  delete painter.fillStyle; // back to the ordinary one
+}
+
+function drawSomebody() {
+  inOwnColors('person', drawGuest);
+  if (!otherLake.inside) return;
+  // Her hair falls over her shoulders.
+  const { rect } = guestBrush(ctx);
+  const [x, y] = [Math.round(guestCrown.x + guestOffset.x), Math.round(guestCrown.y + guestOffset.y)];
+  const pose = guestPoses[guestRotation.index];
+  if (!guestMoving() && ['stars', 'telescope', 'painting'].includes(pose)) {
+    rect(x - 4, y + 9, 11, 9, '#282735');
+    rect(x - 3, y + 8, 9, 9, '#a94a2a');
+    for (const strand of [-2, 1, 4]) rect(x + strand, y + 8, 1, 8 + strand % 2, '#c9653a');
+    return;
+  }
+  for (const side of [-1, 1]) {
+    const left = x + (side < 0 ? -8 : 6);
+    rect(left - 1, y + 6, 5, 11, '#282735');
+    rect(left, y + 5, 3, 11, '#a94a2a');
+    rect(left + (side < 0 ? 0 : 1), y + 5, 1, 10, '#d9774a');
+  }
+}
+
+// What dressLand() has painted for this world, the snow, the season and the weather, to put back later.
+const dressedLayers = [litCabin, litReflection, litScenery, litForeground];
+
+function turnWorld() {
+  const here = { looks: dressedLayers.map(({ variants }) => ({ ...variants })), landMask, found: landSnow.found, season: { ...season }, weather: { ...weather } };
+  const there = otherLake.kept;
+  otherLake.inside = !otherLake.inside;
+  otherLake.kept = here;
+  if (there) {
+    dressedLayers.forEach((lit, i) => Object.assign(lit.variants, there.looks[i]));
+    landMask = there.landMask;
+    landSnow.found = there.found;
+    Object.assign(season, there.season);
+    Object.assign(weather, there.weather);
+  } else Object.assign(weather, { kind: 'clear', next: time + 600, hurry: 0, rain: 0, fog: 0, snow: 0, cover: 0, stormy: false, storm: 0 });
+  light.key = '';
+  landSnow.key = '';
+  farSnow.key = '';
+  updateSeason();
+  if (!there && season.to === 'winter' && season.amount > 0.5) weather.cover = 0.8;
+  updateLight();
+  updateMoon();
+  updateWardrobe();
+}
+
+// Takes a picture of the other world, and one of whoever is on the dock there. Only things that draw are called here,
+// nothing that decides, so that this world does not notice.
+function pictureOther() {
+  otherLake.pictured = time;
+  const screen = ctx;
+  turnWorld();
+  ctx = otherPicture.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
+  ctx.imageSmoothingEnabled = false;
+  heavens.draw(ctx, time, { x: 0, y: 0, activeAt: -Infinity });
+  for (const draw of [drawSun, drawCloudBank, drawClouds, drawMountains, () => drawMountainLife(0), drawCabinNow]) draw();
+  ctx = otherFigure.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
+  ctx.clearRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  inThisLight(drawSomebody);
+  const top = guestCrown.y + guestOffset.y - 3;
+  const foot = guestPoses[guestRotation.index] === 'boat' ? boat.y + guestOffset.y + 5 : 229;
+  Object.assign(otherLake, { foot, press: Math.max(1.3, (foot - top) / (VIEW.bottom - 1 - foot)) });
+  ctx = screen;
+  turnWorld();
+}
+
+function otherLakeBusy() {
+  return otherLake.wanted || time - otherLake.flipped < flipSeconds;
+}
+
+function holdWater(x, y) {
+  if (!otherLakeBusy() && !yearRunning()) otherLake.holding = { x, y, since: time };
+}
+
+function letGoOfWater() {
+  otherLake.holding = null;
+}
+
+function updateOtherLake(delta) {
+  if (otherLakeBusy()) return;
+  const calm = weather.rain + weather.snow + weather.fog < 0.3 && !yearRunning() && !diving();
+  if (time > otherLake.next) {
+    if (calm) otherLake.started = time;
+    Object.assign(otherLake, { next: time + (calm ? 480 + random() * 300 : 60) });
+  }
+  const age = time - otherLake.started;
+  const held = otherLake.holding && calm ? time - otherLake.holding.since : 0;
+  if ((age < otherSeconds || held > 0.35) && !otherLake.amount && !otherLake.grown) pictureOther();
+  otherLake.amount = age < otherSeconds ? clamp(Math.min(age / 5, (otherSeconds - age) / 5), 0.001, 1) : 0;
+  otherLake.grown = clamp(otherLake.grown + (held > 0.35 ? delta / 2.3 : -delta / 0.9), 0, 1);
+  if (otherLake.holding) otherLake.at = [otherLake.holding.x, otherLake.holding.y];
+  // Nobody stays on the other side for ever.
+  if (otherLake.grown === 1 || (otherLake.inside && time - otherLake.entered > 100 && calm && !guest.action)) {
+    if (otherLake.pictured < time - 60) pictureOther();
+    otherLake.wanted = true;
+  }
+}
+
+// The wrong reflection. By itself it covers the whole lake; under the mouse it grows like a ring on the water.
+function drawOtherReflection() {
+  const { amount, grown, at: [cx, cy], foot, press } = otherLake;
+  const reach = grown ** 1.3 * 340;
+  if (amount <= 0 && reach < 1) return;
+  const row = (source, sourceY, y, shift, strength) => {
+    if (sourceY < 0 || sourceY >= VIEW.height) return;
+    const half = Math.sqrt(Math.max(0, reach * reach - ((y - cy) * 2.3) ** 2)) + Math.sin(y * 1.3 + time * 3) * 2;
+    const strips = [[VIEW.left, VIEW.right, amount]];
+    if (Math.abs(y - cy) * 2.3 < reach) strips.push([Math.max(VIEW.left, Math.round(cx - half)), Math.min(VIEW.right, Math.round(cx + half)), 1 - amount]);
+    for (const [from, to, alpha] of strips) {
+      if (alpha < 0.01 || to <= from) continue;
+      ctx.globalAlpha = alpha * strength;
+      ctx.drawImage(source, clamp(from - VIEW.left - shift, 0, VIEW.width - 1), sourceY, to - from, 1, from, y, to - from, 1);
+    }
+  };
+  for (let y = WATERLINE; y < VIEW.bottom; y++) {
+    const depth = y - WATERLINE;
+    row(otherPicture, WATERLINE - 1 - VIEW.top - Math.round(depth * 1.66), y, Math.round(Math.sin(y * 0.42 + time * 1.5) * (1 + depth * 0.055)), 0.95 - depth * 0.0035);
+  }
+  for (let y = Math.round(foot); y < VIEW.bottom; y++) {
+    row(otherFigure, Math.round(foot - (y - foot) * press - VIEW.top), y, Math.round(Math.sin(y * 0.9 + time * 1.8) * 1.2), 0.92);
+  }
+  if (reach > 1) {
+    ctx.fillStyle = '#eef6ff';
+    for (let i = 0; i < 90; i++) {
+      const angle = i / 90 * Math.PI * 2;
+      const [x, y] = [Math.round(cx + Math.cos(angle) * reach), Math.round(cy + Math.sin(angle) * reach / 2.3)];
+      ctx.globalAlpha = (0.2 + 0.3 * Math.sin(i * 1.7 + time * 5) ** 2) * (1 - grown * 0.5);
+      if (isWaterAt(x, y)) ctx.fillRect(x, y, 3, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Turning over. The upper half of a round picture is the world we leave, and the lower half, upside down, the one we go to.
+// It rolls half a turn round the middle of the shore, and the camera backs away just far enough to hide the corners.
+function drawFlip() {
+  const age = time - otherLake.flipped;
+  const [middle, shore] = [VIEW.width / 2, WATERLINE - VIEW.top];
+  const tall = VIEW.height - shore;
+  const fresh = diveFrame.getContext('2d');
+  fresh.globalCompositeOperation = 'copy';
+  fresh.drawImage(canvas, 0, 0);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const mirror = () => {
+    ctx.translate(VIEW.width, 0);
+    ctx.scale(-1, 1);
+  };
+  if (reducedMotion.matches) {
+    // No turning: one fades into the other.
+    for (const [picture, mirrored, alpha] of [[diveFrame, !otherLake.mirrored, 1], [worldBefore, otherLake.mirrored, 1 - guestPhase(age, 0.5, flipSeconds - 1)]]) {
+      ctx.save();
+      if (mirrored) mirror();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(picture, 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+  const turn = guestEase(guestPhase(age, 0.8, 3.9)) * Math.PI;
+  const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+  const zoom = Math.max((middle * cos + shore * sin) / middle, (middle * sin + shore * cos) / shore) * (sin > 0.001 ? 1.004 : 1);
+  if (otherLake.mirrored) mirror();
+  ctx.translate(middle, shore);
+  ctx.rotate(turn);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-middle, -shore);
+  ctx.imageSmoothingEnabled = sin > 0.001;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(worldBefore, 0, 0, VIEW.width, shore, 0, 0, VIEW.width, shore);
+  ctx.save();
+  ctx.translate(0, shore * 2);
+  ctx.scale(1, -1);
+  ctx.drawImage(diveFrame, 0, 0, VIEW.width, shore, 0, 0, VIEW.width, shore);
+  ctx.globalAlpha = guestPhase(age, 3.5, flipSeconds);
+  ctx.drawImage(diveFrame, 0, shore, VIEW.width, tall, 0, shore, VIEW.width, tall);
+  ctx.restore();
+  ctx.globalAlpha = 1 - guestPhase(age, 0, 1);
+  if (ctx.globalAlpha > 0) ctx.drawImage(worldBefore, 0, shore, VIEW.width, tall, 0, shore, VIEW.width, tall);
+  ctx.restore();
+}
+
+// The last thing that happens to every picture: turned over, or as in a mirror.
+function drawOtherSide() {
+  if (time - otherLake.flipped < flipSeconds) {
+    drawFlip();
+  } else if (otherLake.inside) {
+    const copy = diveFrame.getContext('2d');
+    copy.globalCompositeOperation = 'copy';
+    copy.drawImage(canvas, 0, 0);
+    ctx.save();
+    ctx.setTransform(-1, 0, 0, 1, VIEW.width, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(diveFrame, 0, 0);
+    ctx.restore();
+  }
+  if (!otherLake.wanted) return;
+  // This picture is kept as the world we leave, and the next one is painted on the other side.
+  const before = worldBefore.getContext('2d');
+  before.globalCompositeOperation = 'copy';
+  before.save();
+  if (otherLake.inside) before.setTransform(-1, 0, 0, 1, VIEW.width, 0);
+  before.drawImage(canvas, 0, 0);
+  before.restore();
+  Object.assign(otherLake, { wanted: false, flipped: time, mirrored: otherLake.inside, entered: time, started: -Infinity, amount: 0, grown: 0, holding: null, next: time + 420 });
+  turnWorld();
+  releasePointer();
+  fit();
+}
+
 // ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
 // Every time below is in seconds since he set off, or since he got up to leave.
 const rowanDoor = [366, 198];
@@ -9668,8 +9939,10 @@ function paint(delta) {
   drawAuroraOnLake();
   drawFireworksOnLake();
   drawRainOnLake();
+  updateOtherLake(delta);
+  drawOtherReflection();
   inThisLight(drawDeer);
-  inThisLight(() => rider.draw(ctx, time, pointer));
+  inThisLight(() => inOwnColors('rider', () => rider.draw(ctx, time, pointer)));
   drawStarVisitor(['autumn']);
   drawFarFog();
   wildlife.drawFish(ctx, time, delta, pointer);
@@ -9683,14 +9956,14 @@ function paint(delta) {
   drawCabinNow();
   inThisLight(drawMooredBoat);
   inThisLight(drawOwl);
-  inThisLight(() => drawCat(false), 0.35);
+  inThisLight(() => inOwnColors('cat', () => drawCat(false)), 0.35);
   drawStarVisitor(['winter', 'spring']);
   if (umbrella.open > 0) inThisLight(drawUmbrellaPole);
-  inThisLight(drawRowan);
-  inThisLight(drawGuest);
+  inThisLight(() => inOwnColors('rider', drawRowan));
+  inThisLight(drawSomebody);
   drawSnowyBeanie();
   if (umbrella.open > 0) inThisLight(drawUmbrellaCanopy);
-  inThisLight(() => drawCat(true), 0.35);
+  inThisLight(() => inOwnColors('cat', () => drawCat(true)), 0.35);
   drawFalling();
   drawVisitor();
   drawFishDance();
@@ -9704,6 +9977,7 @@ function paint(delta) {
   drawFlash();
   if (easel.wanted) lookForPainting();
   drawDive();
+  drawOtherSide();
 }
 
 function fit() {
@@ -9713,7 +9987,8 @@ function fit() {
   // Keep the planets and the fish in frame when cropping a panoramic desktop.
   const visibleRows = 172;
   const height = Math.min(Math.max(viewHeight, viewWidth * VIEW.height / VIEW.width), viewHeight * VIEW.height / visibleRows);
-  const horizontalAnchor = mix(0.5, 0.81, clamp((1 - viewWidth / width) * 2.8, 0, 1));
+  const anchor = mix(0.5, 0.81, clamp((1 - viewWidth / width) * 2.8, 0, 1));
+  const horizontalAnchor = otherLake.inside ? 1 - anchor : anchor;
   canvas.style.width = `${width}px`;
   canvas.style.height = `${height}px`;
   canvas.style.left = `${(viewWidth - width) * horizontalAnchor}px`;
@@ -9723,6 +9998,7 @@ function fit() {
 function movePointer(event) {
   const bounds = canvas.getBoundingClientRect();
   pointer.x = VIEW.left + clamp((event.clientX - bounds.left) * VIEW.width / bounds.width, 0, VIEW.width - 1);
+  if (otherLake.inside) pointer.x = VIEW.left + VIEW.right - 1 - pointer.x;
   pointer.y = VIEW.top + clamp((event.clientY - bounds.top) * VIEW.height / bounds.height, 0, VIEW.height - 1);
   pointer.activeAt = time;
 }
@@ -9741,11 +10017,13 @@ function isSkyAt(x, y) {
 
 canvas.addEventListener('pointermove', (event) => {
   // In the middle of a dive nothing is where it seems to be.
-  if (diving()) {
-    if (preview) canvas.style.cursor = 'pointer';
+  if (diving() || otherLakeBusy()) {
+    if (preview) canvas.style.cursor = diving() ? 'pointer' : '';
     return;
   }
   movePointer(event);
+  // Holding still opens the water; drawing lines on it does not.
+  if (otherLake.holding && Math.hypot(pointer.x - otherLake.holding.x, pointer.y - otherLake.holding.y) > 14) letGoOfWater();
   noticeWiggle();
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
@@ -9760,7 +10038,11 @@ canvas.addEventListener('pointermove', (event) => {
 
 function releasePointer() {
   pointer.activeAt = -Infinity;
+  letGoOfWater();
 }
+
+window.addEventListener('pointerup', letGoOfWater);
+window.addEventListener('blur', letGoOfWater);
 
 canvas.addEventListener('pointerleave', releasePointer);
 canvas.addEventListener('pointercancel', releasePointer);
@@ -9771,6 +10053,7 @@ canvas.addEventListener('pointerdown', (event) => {
     stopDive();
     return;
   }
+  if (otherLakeBusy()) return;
   movePointer(event);
   const { x, y } = pointer;
   if (overCat(x, y)) {
@@ -9808,6 +10091,7 @@ canvas.addEventListener('pointerdown', (event) => {
     addRipple(x, y);
     wildlife.splash(x, y, time);
     pointer.lastDrag = time;
+    holdWater(x, y);
   } else if (isSkyAt(x, y)) {
     const onMoon = heavens.targetAt(x, y, time) === 'moon';
     if (overBalloon(x, y)) balloon.flame = time;

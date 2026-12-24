@@ -122,6 +122,14 @@ Some things happen by themselves: the cat finds its own place for each pose, he 
 - **Special days:** string lights in December, a pumpkin at the end of October, and a cake on your birthday.
 - **Music:** when something is playing, he picks up his guitar, the cat's tail keeps time and the fireflies pulse. Lively passes the page a set of loudness numbers; no sound is recorded, stored or sent.
 
+## The other lake
+
+Now and then the reflection in the water is wrong. When it is night up here, it is day down there. The tree has the leaves of another season, and somebody else is on the dock, upside down.
+
+**Hold the mouse button on the water** for about two seconds. A ring opens under the mouse, and then the whole picture turns over into that world. It is half a day and half a year away, left is right, and a woman with red hair lives there with a black cat. Everything can be clicked there too. Hold the water again to go back, or wait: after a minute and a half it turns back by itself.
+
+If your computer asks for reduced motion, the two worlds fade into each other instead of turning.
+
 ## Study timer
 
 Click the lantern. It burns blue, he works on his laptop for 25 minutes, and the minutes left are shown above it. Then he stretches, and it burns green for a 5-minute break. Click it again to stop.
