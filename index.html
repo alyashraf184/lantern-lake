@@ -5327,6 +5327,8 @@ const CABIN_SCALE = 1.23;
 const canvas = document.querySelector('#scene');
 let ctx = canvas.getContext('2d', { alpha: false });
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// With reduced motion the lake's clock runs at about half speed. Whatever a person has to wait for is shortened to match.
+const clockPace = () => (reducedMotion.matches ? 0.46 : 1);
 const preview = document.querySelector('#preview');
 
 function seededRandom(seed) {
@@ -9551,10 +9553,10 @@ function updateOtherLake(delta) {
     Object.assign(otherLake, { next: time + (calm ? 480 + random() * 300 : 60) });
   }
   const age = time - otherLake.started;
-  const held = otherLake.holding && calm ? time - otherLake.holding.since : 0;
+  const held = otherLake.holding && calm ? (time - otherLake.holding.since) / clockPace() : 0;
   if ((age < otherSeconds || held > 0.35) && !otherLake.amount && !otherLake.grown) pictureOther();
   otherLake.amount = age < otherSeconds ? clamp(Math.min(age / 5, (otherSeconds - age) / 5), 0.001, 1) : 0;
-  otherLake.grown = clamp(otherLake.grown + (held > 0.35 ? delta / 2.3 : -delta / 0.9), 0, 1);
+  otherLake.grown = clamp(otherLake.grown + (held > 0.35 ? delta / 2.3 : -delta / 0.9) / clockPace(), 0, 1);
   if (otherLake.holding) otherLake.at = [otherLake.holding.x, otherLake.holding.y];
   // Nobody stays on the other side for ever.
   if (otherLake.grown === 1 || (otherLake.inside && time - otherLake.entered > 100 && calm && !guest.action)) {
@@ -10389,7 +10391,7 @@ function keepLetters(text) {
 
 function updateLetters() {
   if (yearRunning() || dream.on || diving() || otherLakeBusy()) return;
-  if (post.draft !== null && time - post.changed > 20) sendLetter();
+  if (post.draft !== null && time - post.changed > 20 * clockPace()) sendLetter();
   const { bottle } = post;
   if (bottle?.way === 'out' && time - bottle.started > 27) post.bottle = null;
   if (!post.bottle && time > 8) {
@@ -11096,7 +11098,7 @@ function animate(now) {
   const elapsed = now - lastFrame;
   const frameInterval = reducedMotion.matches ? 100 : 1000 / 30;
   if (elapsed >= frameInterval - 1) {
-    const delta = Math.min(elapsed / 1000, 0.12) * (reducedMotion.matches ? 0.46 : 1);
+    const delta = Math.min(elapsed / 1000, 0.12) * clockPace();
     lastFrame = now;
     time += delta;
     paint(delta);
