@@ -142,7 +142,16 @@ On the left of the lake stands a slip, the frame on which a ship is built. **Eve
 
 The ship has 60 pieces: about four sessions a week for one semester. With the last one, its sails fill with starlight. It slides into the water, lifts off the lake and leaves through a wormhole next to the black hole. It stays in the sky as a small golden star, and the next ship begins. To see that now, press **Watch a finished ship leave** in the settings. Your own ship is not changed by it.
 
-For this the lake has to remember something: see [What the lake remembers](#what-the-lake-remembers).
+### A letter to yourself
+
+Write a line in the settings, under **A letter to yourself**. Twenty seconds after your last key he puts it in a bottle and throws it into the lake. It drifts away, and after two to eight weeks, on a day you do not know, it floats back to the dock. Click the bottle to read the letter, and click again to close it.
+
+- You can choose a few days or a few months instead, or one minute to try it out.
+- A letter can have 280 characters, in any language. Up to 20 bottles can be on their way at once.
+- To send another one, replace the text. Empty the box if you would rather be surprised by your own words.
+- **Letters are not secret.** They are kept as plain text on this computer, so do not write passwords in them.
+
+For the ship and the letters the lake has to remember something: see [What the lake remembers](#what-the-lake-remembers).
 
 ## Settings
 
@@ -150,9 +159,9 @@ In Lively, open the wallpaper's **Customise** panel to choose the time of day, t
 
 ### What the lake remembers
 
-The number of pieces, and the number of ships that have left. They are kept by the browser inside Lively, on this computer. Nothing is sent anywhere.
+How far the ship is, how many ships have left, and the letters that are still on the lake. The browser inside Lively keeps this on your computer. Nothing is sent anywhere: a line at the top of `index.html` tells the browser to refuse every connection to the outside.
 
-Lively normally empties that browser every time it starts, and then the ship would begin again. To keep it, turn on **Disk cache** once in Lively's own settings (**Settings > Wallpaper > Web browser**), and start the wallpaper again.
+Lively normally empties that browser every time it starts. The ship would then begin again. A letter still comes back as long as its text stays in the settings, but on another day. To keep everything, turn on **Disk cache** once in Lively's own settings (**Settings > Wallpaper > Web browser**), and start the wallpaper again.
 
 ## Install
 

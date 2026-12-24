@@ -144,5 +144,25 @@
     "type": "button",
     "value": "Watch a finished ship leave",
     "text": "The ship you build with study sessions"
+  },
+  "label4": {
+    "type": "label",
+    "value": "A letter to yourself"
+  },
+  "letter": {
+    "type": "textbox",
+    "value": "",
+    "text": "Write it here (no passwords). He throws it in 20 seconds after your last key."
+  },
+  "letterReturn": {
+    "type": "dropdown",
+    "value": 0,
+    "text": "The bottle floats back",
+    "items": [
+      "After a few weeks",
+      "After a few days",
+      "After a few months",
+      "After a minute, to try it out"
+    ]
   }
 }

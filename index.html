@@ -3,15 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The page may draw and nothing else: the browser itself refuses every connection to the outside. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>Lantern Lake</title>
   <style>
   :root { color-scheme: dark; }
   html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #0e1325; }
   #scene { position: absolute; display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
+  /* The letter from the bottle. --dot is as big as one pixel of the picture. */
+  #letter { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(8 9 24 / 0.5); cursor: default; animation: unfold 0.7s ease-out; }
+  #letter[hidden] { display: none; }
+  #letter div { box-sizing: border-box; min-width: calc(var(--dot) * 90); max-width: calc(var(--dot) * 150); padding: calc(var(--dot) * 9) calc(var(--dot) * 12); background: #efe0bd; color: #4a3428;
+    font: calc(var(--dot) * 5) / 1.65 'Segoe Print', 'Ink Free', 'Comic Sans MS', cursive;
+    box-shadow: 0 calc(var(--dot) * -1) #efe0bd, 0 var(--dot) #dcc698, calc(var(--dot) * -1) 0 #efe0bd, var(--dot) 0 #dcc698, 0 0 0 var(--dot) #7a5230,
+      0 calc(var(--dot) * -2) #7a5230, 0 calc(var(--dot) * 2) #7a5230, calc(var(--dot) * -2) 0 #7a5230, calc(var(--dot) * 2) 0 #7a5230; }
+  #letter p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #letter small { display: block; margin-top: calc(var(--dot) * 5); font-size: 0.66em; color: #8d6a48; text-align: right; }
+  @keyframes unfold { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #letter { animation: none; } }
 </style>
 </head>
 <body>
   <canvas id="scene" width="352" height="198" role="img" aria-label="Pixel-art lake beneath an orbiting space station and black hole, with a person on the cabin dock and a mounted rider on the far shore"></canvas>
+  <div id="letter" role="dialog" aria-label="A letter from yourself" hidden><div><p dir="auto"></p><small></small></div></div>
   <script>
 // A fixed random number for a point on a grid, a smooth version for the places in between, and a pattern of 16 small
 // steps that lets a few colours pass for many, as old pixel games did.
@@ -5367,7 +5381,7 @@ function paintGradient(painter, from, to, stops, ditherStrength) {
 
 // The light through the day. Everything is painted four times (night, dawn, day, sunset), and the picture is a
 // blend of the two versions nearest to the time on this computer's clock.
-const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0, season: 0, clothes: 0 };
+const settings = { timeMode: 0, poseMinutes: 2.5, nightNaps: true, weather: 0, aurora: 0, specialDays: 0, birthday: '', music: true, focusMinutes: 25, breakMinutes: 5, moonShape: 0, meteors: 0, season: 0, clothes: 0, letterReturn: 0 };
 const phases = ['night', 'dawn', 'day', 'sunset'];
 const lightHours = [
   [0, 'night'], [5.9, 'night'], [6.7, 'dawn'], [7.4, 'dawn'], [8.3, 'day'],
@@ -7546,7 +7560,7 @@ function drawSnowyBeanie() {
 // Anything out of range is ignored or pulled back into range, so a broken settings file cannot break the picture.
 const settingRules = {
   timeOfDay: ['timeMode', 0, 4], weather: ['weather', 0, 5], northernLights: ['aurora', 0, 2], moonShape: ['moonShape', 0, 1], meteorShowers: ['meteors', 0, 2], season: ['season', 0, 4], clothes: ['clothes', 0, 3], specialDays: ['specialDays', 0, 5],
-  poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30],
+  poseMinutes: ['poseMinutes', 1, 20], focusMinutes: ['focusMinutes', 5, 90], breakMinutes: ['breakMinutes', 1, 30], letterReturn: ['letterReturn', 0, 3],
 };
 
 function livelyPropertyListener(name, value) {
@@ -7555,6 +7569,8 @@ function livelyPropertyListener(name, value) {
   } else if (name === 'watchShip') {
     // A button. It shows how the finished ship leaves, and changes nothing about yours.
     launchShip(true);
+  } else if (name === 'letter') {
+    writeLetter(value);
   } else if (name === 'birthday') {
     settings.birthday = String(value ?? '').slice(0, 12);
   } else if (Object.hasOwn(settingRules, name)) {
@@ -10246,6 +10262,204 @@ function drawShipStars() {
   if (t > 22.4 && t < 24.6) heavens.starCross(ctx, x, y, '#ffe9b0', Math.round(9 * Math.sin((t - 22.4) / 2.2 * Math.PI)), 1);
 }
 
+// ---- A letter to yourself. Write a line in the settings: he puts it in a bottle and throws it into the lake. Weeks later,
+// on a day nobody knows, it floats back to the dock. Click it to read it.
+const letterPaper = document.querySelector('#letter');
+const letterLength = 280;
+const mostLetters = 20;
+// How many days a letter stays away, at least and at most. The last choice is for trying it out: one minute.
+const letterWaits = [[14, 56], [2, 9], [60, 200], [0, 0]];
+const oneDay = 86400000;
+const post = { draft: null, changed: 0, early: false, bottle: null };
+const bottleOut = [[232, 221], [227, 214], [240, 205], [228, 196], [219, 187]];
+const bottleHome = [[217, 187], [224, 194], [213, 204], [236, 214], [243, 225]];
+const bottleArt = [
+  '.........ooo',
+  '.oooooooocco',
+  'ogwppppgwcco',
+  'ogpppppggooo',
+  'oggpppgggo..',
+  '.ooooooooo..',
+];
+const bottleInks = { o: '#1f3b45', g: '#6fb8a6', w: '#e6fff6', p: '#f6e8c3', c: '#c98a4e' };
+
+const letterText = (text) => [...String(text ?? '').trim()].slice(0, letterLength).join('');
+
+// Only what looks like a letter is taken from the memory.
+const letters = (Array.isArray(memory.get('letters')) ? memory.get('letters') : [])
+  .filter((one) => one && typeof one.text === 'string' && Number.isFinite(one.sent) && Number.isFinite(one.due))
+  .slice(0, mostLetters).map(({ text, sent, due }) => ({ text: letterText(text), sent, due }));
+
+// The settings send the text again after every key, so he waits until nothing has changed for a while.
+function writeLetter(text) {
+  Object.assign(post, { draft: letterText(text), changed: time, early: time < 10 });
+}
+
+// A letter that was in the settings before the lake woke up, and that the lake has forgotten, is one he threw in long ago. Its
+// day is worked out from its own words, so it is the same day however often the computer starts.
+function luckyDay(text) {
+  const [least, most] = letterWaits[settings.letterReturn];
+  if (!most) return Date.now() + 60000;
+  let sum = 7;
+  for (const sign of text) sum = (Math.imul(sum, 31) + sign.codePointAt(0)) >>> 0;
+  const morning = new Date().setHours(9, 0, 0, 0);
+  const today = Math.round(morning / oneDay);
+  let ahead = 0;
+  while (ahead < 400 && gridNoise(sum, today + ahead) > 2 / (least + most)) ahead++;
+  return morning + ahead * oneDay + gridNoise(today + ahead, sum) * oneDay / 2;
+}
+
+function keepLetters(text) {
+  memory.set('letters', letters);
+  if (text !== undefined) memory.set('written', text);
+}
+
+function updateLetters() {
+  if (yearRunning() || dream.on || diving() || otherLakeBusy()) return;
+  if (post.draft !== null && time - post.changed > 20) sendLetter();
+  const { bottle } = post;
+  if (bottle?.way === 'out' && time - bottle.started > 27) post.bottle = null;
+  if (!post.bottle && time > 8) {
+    const letter = letters.find(({ due }) => Date.now() >= due);
+    if (letter) post.bottle = { letter, way: 'home', started: time, landed: false };
+  }
+}
+
+function sendLetter() {
+  const text = post.draft;
+  if (text === memory.get('written') || !text) {
+    if (!text) memory.set('written', '');
+    post.draft = null;
+    return;
+  }
+  if (letters.length >= mostLetters) return; // the lake is full of bottles; this one waits
+  if (post.early) {
+    letters.push({ text, sent: 0, due: luckyDay(text) });
+    keepLetters(text);
+    post.draft = null;
+    return;
+  }
+  // He gets up to throw it, but not in the middle of a study session.
+  const free = !guestMoving() && !guest.throwing && !guest.action && !guestWatchingStar() && !cloudShowing();
+  if (study.stage === 'focus' || post.bottle || !free) return;
+  if (guestPoses[guestRotation.index] !== 'stand') {
+    guestRotation.wish ??= 'stand';
+    return;
+  }
+  const [least, most] = letterWaits[settings.letterReturn];
+  const sent = Date.now();
+  const letter = { text, sent, due: sent + (most ? mix(least, most, Math.random()) * oneDay : 60000) };
+  letters.push(letter);
+  keepLetters(text);
+  startPebbleThrow();
+  guest.nextBounce = pebblePath.length; // a bottle, not a pebble
+  Object.assign(post, { draft: null, bottle: { letter, way: 'out', started: time, landed: false } });
+}
+
+// Where the bottle is: [x, y, how it is turned while it flies].
+function bottleAt() {
+  const { way, started } = post.bottle;
+  const age = time - started;
+  if (way === 'home') return [...alongCurve(bottleHome, 1 - (1 - clamp(age / 26, 0, 1)) ** 1.6), null];
+  const flight = (age - 0.51) / 0.95;
+  if (flight < 0) return null;
+  const [x, y] = bottleOut[0];
+  if (flight < 1) return [mix(pebblePath[0].x, x, flight), mix(pebblePath[0].y, y, flight) - Math.sin(flight * Math.PI) * 30, Math.floor(flight * 7) % 4];
+  return [...alongCurve(bottleOut, clamp((age - 4) / 22, 0, 1) ** 1.2), null];
+}
+
+function drawBottle() {
+  updateLetters();
+  if (!post.bottle || dream.on) return;
+  const place = bottleAt();
+  if (!place) return;
+  const [x, y, turn] = place;
+  const { way, started } = post.bottle;
+  const age = time - started;
+  if (turn === null && way === 'out' && !post.bottle.landed) {
+    post.bottle.landed = true;
+    addRipple(x, y, 1);
+    wildlife.splash(x, y, time);
+  }
+  // It gets smaller on its way across, and the far shore takes it.
+  const far = turn === null ? clamp((y - 187) / 26, 0, 1) : 1;
+  const seen = way === 'out' ? clamp((26.5 - age) / 3, 0, 1) : clamp(age / 3, 0, 1);
+  const bob = turn === null ? Math.sin(time * 1.7) : 0;
+  inThisLight(() => {
+    ctx.save();
+    ctx.globalAlpha = seen;
+    ctx.translate(Math.round(x), Math.round(y + bob * 0.7));
+    if (turn !== null) ctx.rotate(turn * Math.PI / 2);
+    if (far > 0.75) {
+      bottleArt.forEach((row, line) => [...row].forEach((dot, i) => {
+        if (dot === '.') return;
+        ctx.fillStyle = bottleInks[dot];
+        ctx.fillRect(i - 6, line - 4 + (turn === null ? Math.round((6 - i) * (0.24 + bob * 0.1)) : 0), 1, 1);
+      }));
+    } else if (far > 0.3) {
+      for (const [left, top, width, color] of [[-3, -2, 5, 'o'], [-3, -1, 5, 'g'], [-2, -1, 3, 'p'], [2, -3, 2, 'c'], [-3, 0, 5, 'o']]) {
+        ctx.fillStyle = bottleInks[color];
+        ctx.fillRect(left, top, width, 1);
+      }
+    } else {
+      ctx.fillStyle = bottleInks.w;
+      ctx.fillRect(-1, -1, 2, 1);
+      ctx.fillStyle = bottleInks.c;
+      ctx.fillRect(1, -2, 1, 1);
+    }
+    ctx.restore();
+  });
+  ctx.globalAlpha = 1;
+  if (turn !== null) return;
+  // The water in front of it, and now and then a glint, so that it is found.
+  ctx.fillStyle = '#d5ecf4';
+  ctx.globalAlpha = 0.45 * seen;
+  ctx.fillRect(Math.round(x - 7 * far), Math.round(y + 2 * far), Math.round(4 + 9 * far), 1);
+  ctx.globalAlpha = 1;
+  if (way !== 'home' || age < 24) return;
+  if (!post.bottle.landed) {
+    post.bottle.landed = true;
+    addRipple(x, y, 0.8);
+    waveBack();
+  }
+  if (Math.floor(time / 9) !== Math.floor((time - 0.034) / 9)) addRipple(x, y + 1, 0.5);
+  const glint = Math.sin(clamp((time % 4.5) / 0.9, 0, 1) * Math.PI);
+  if (glint > 0.05) heavens.starCross(ctx, x - 2, y - 3, '#fff6d8', Math.round(glint * 3), glint);
+  if (time - pointer.activeAt < 6 && overBottle(pointer.x, pointer.y)) drawSkyName(ctx, 'A LETTER', x, y - 15, '#fff0cf', 1);
+}
+
+function overBottle(x, y) {
+  if (post.bottle?.way !== 'home' || dream.on || time - post.bottle.started < 12) return false;
+  const [bx, by] = bottleAt();
+  return Math.abs(x - bx) <= 9 && Math.abs(y - by) <= 7;
+}
+
+// The words are put on the paper as plain text, never as part of the page, so nothing in a letter can do anything.
+function openLetter() {
+  const { text, sent } = post.bottle.letter;
+  const day = new Date(sent).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  letterPaper.querySelector('p').textContent = text;
+  letterPaper.querySelector('small').textContent = sent ? `You, ${day}` : 'You, some time ago';
+  letterPaper.hidden = false;
+  releasePointer();
+}
+
+// Read letters are gone. Only the words in the settings stay until they are changed.
+function closeLetter() {
+  letterPaper.hidden = true;
+  letterPaper.querySelector('p').textContent = '';
+  if (!post.bottle) return;
+  const at = letters.indexOf(post.bottle.letter);
+  if (at >= 0) letters.splice(at, 1);
+  keepLetters();
+  const [x, y] = bottleAt();
+  addRipple(x, y, 1);
+  wildlife.splash(x, y, time);
+  post.bottle = null;
+}
+
+letterPaper.addEventListener('pointerdown', closeLetter);
+
 // ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
 // Every time below is in seconds since he set off, or since he got up to leave.
 const rowanDoor = [366, 198];
@@ -10622,6 +10836,7 @@ function paint(delta) {
   drawAfloat();
   drawRipples();
   drawPebble();
+  drawBottle();
   inThisLight(() => drawDucks(delta));
   drawStarWake();
   drawStarVisitor(['summer']);
@@ -10668,6 +10883,7 @@ function fit() {
   canvas.style.height = `${height}px`;
   canvas.style.left = `${(viewWidth - width) * horizontalAnchor}px`;
   canvas.style.top = `${(viewHeight - height) * 0.36}px`;
+  letterPaper.style.setProperty('--dot', `${width / VIEW.width}px`);
 }
 
 function movePointer(event) {
@@ -10703,7 +10919,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || overSnore(x, y) || overShip(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || overSnore(x, y) || overShip(x, y) || overBottle(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -10760,6 +10976,8 @@ canvas.addEventListener('pointerdown', (event) => {
     clickDoor();
   } else if (overTree(x, y)) {
     shakeTree();
+  } else if (overBottle(x, y)) {
+    openLetter();
   } else if (overShip(x, y)) {
     ship.asked = time;
   } else if (clickAnimals(x, y)) {
