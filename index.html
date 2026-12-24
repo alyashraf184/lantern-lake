@@ -563,8 +563,10 @@ function drawCabin(ctx) {
 // Small capital letters for the names in the sky, three dots wide and five high.
 const skyLetters = {
   A: '.#.#.#####.##.#', B: '##.#.###.#.###.', C: '.###..#..#...##', D: '##.#.##.##.###.', E: '####..##.#..###', G: '.###..#.##.#.##', H: '#.##.#####.##.#',
-  I: '###.#..#..#.###', L: '#..#..#..#..###', M: '#.########.##.#', N: '##.#.##.##.##.#', O: '.#.#.##.##.#.#.', P: '##.#.###.#..#..', R: '##.#.###.#.##.#',
-  S: '.###...#...###.', T: '###.#..#..#..#.', U: '#.##.##.##.####', X: '#.##.#.#.#.##.#', Y: '#.##.#.#..#..#.',
+  F: '####..##.#..#..', I: '###.#..#..#.###', J: '..#..#..##.#.#.', K: '#.##.###.#.##.#', L: '#..#..#..#..###', M: '#.########.##.#', N: '##.#.##.##.##.#', O: '.#.#.##.##.#.#.', P: '##.#.###.#..#..', Q: '.#.#.##.##.#.##', R: '##.#.###.#.##.#',
+  S: '.###...#...###.', T: '###.#..#..#..#.', U: '#.##.##.##.####', V: '#.##.##.##.#.#.', W: '#.##.########.#', X: '#.##.#.#.#.##.#', Y: '#.##.#.#..#..#.', Z: '###..#.#.#..###',
+  0: '####.##.##.####', 1: '.#.##..#..#.###', 2: '##...#.#.#..###', 3: '##...#.#...###.', 4: '#.##.####..#..#', 5: '####..##...###.',
+  6: '.###..####.####', 7: '###..#.#..#..#.', 8: '####.#####.####', 9: '####.####..###.', '.': '.............#.', ',': '..........#.#..',
 };
 
 function drawSkyName(painter, name, x, y, color, alpha) {
@@ -1594,15 +1596,22 @@ function createCelestialSky() {
     return stars.find((star) => closeTo(x, y, star, 1.55));
   }
 
+  // For a minute after its first star it is still hungry, and it says so.
+  let lastMeal = -Infinity;
+  const stillHungry = 60;
+
   function click(x, y, time) {
     const object = hit(x, y, time);
     if (!object) return false;
     // The long stories are not started again half-way through.
     const running = reactions.get(object.id);
-    if (running && running.duration > 5 && time - running.start < running.duration) return true;
+    const second = object.id === 'blackHole' && time - lastMeal < stillHungry;
+    if (object.id === 'blackHole' && yearRunning()) return true;
+    if (running && running.duration > 5 && time - running.start < (second && !running.second ? 7 : running.duration)) return true;
     if (reactions.size >= 16) reactions.delete(reactions.keys().next().value);
     const duration = durations[object.id] || 1.25;
-    reactions.set(object.id, { ...object, start: time, duration });
+    reactions.set(object.id, { ...object, start: time, duration, second });
+    if (second) lastMeal = -Infinity;
     if (object.id === 'comet') cometHiddenUntil = time + duration;
     if (object.id === 'seasonStars') callStars(season.to);
     return true;
@@ -1817,6 +1826,8 @@ function createCelestialSky() {
         meal.fed = true;
         feed(1.6);
         spaceWave.started = time;
+        if (meal.second) startYear();
+        else lastMeal = time;
       }
       drawDoomedStar(painter, meal, time, false);
       drawBeams(painter, meal, time);
@@ -1827,12 +1838,13 @@ function createCelestialSky() {
     shapeMoon();
     painter.globalCompositeOperation = 'lighter';
     painter.globalAlpha = (0.25 + 0.75 * moonNow.lit) * (1 - light.day * 0.75 - light.dawn * 0.45 - light.sunset * 0.35) * (1 - eclipse.dark);
-    painter.drawImage(moonGlow, 0, 0);
+    const [moonX, moonY] = yearMoon();
+    painter.drawImage(moonGlow, moonX, moonY);
     painter.globalCompositeOperation = 'source-over';
     // During an eclipse the moon is busy somewhere else.
     const eclipseAge = time - eclipse.started;
     painter.globalAlpha = eclipseAge < eclipseSeconds ? 1 - clamp(Math.min(eclipseAge, eclipseSeconds - eclipseAge) / 1.2, 0, 1) : 1;
-    painter.drawImage(moonDisk.canvas, 0, 0);
+    painter.drawImage(moonDisk.canvas, moonX, moonY);
     drawSaturnMoons(painter, time, false);
     painter.globalAlpha = 1;
     drawSaturn(painter, targets.ringedPlanet.x, targets.ringedPlanet.y, time);
@@ -1866,7 +1878,7 @@ function createCelestialSky() {
     // Rest the mouse on something for a moment to read its name.
     if (hover?.name && !reactions.has(hover.id)) {
       const below = { blackHole: 27, moon: 23, ringedPlanet: 14, aquaPlanet: 13, galaxy: 15, comet: 7, iss: 17, seasonStars: 15, plough: 9 }[hover.id];
-      drawSkyName(painter, hover.name, hover.x - (hover.id === 'seasonStars' ? 6 : 0), hover.y + below, '#f2e9ff', clamp((time - looking.since - 0.5) * 2, 0, 0.9));
+      drawSkyName(painter, hover.id === 'blackHole' && time - lastMeal < stillHungry ? 'STILL HUNGRY' : hover.name, hover.x - (hover.id === 'seasonStars' ? 6 : 0), hover.y + below, '#f2e9ff', clamp((time - looking.since - 0.5) * 2, 0, 0.9));
     }
 
     for (const [id, event] of reactions) {
@@ -5369,6 +5381,11 @@ const music = { heard: 0, bass: 0, usual: 0, beat: 0, beatAt: -Infinity, since: 
 const study = { stage: null, until: 0 };
 // A constellation that has come down to the lake: which season's it is, and when it came.
 const starVisit = { kind: null, started: 0, leaving: Infinity, seated: false, splashes: 0, back: -Infinity };
+// Feed the black hole a second star and a whole year goes by. day is where in the day it began, and before is the weather
+// to go back to.
+const year = { started: -Infinity, from: 0, length: 0, day: 0, before: null, clouds: 0, greeted: false, shook: '' };
+const yearSeconds = 34;
+const yearDays = 6; // one day and one night for every two months, so that the light never changes in a hurry
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -5409,6 +5426,7 @@ function moonPath(side, now, goal) {
 }
 
 function clickMoon() {
+  if (yearRunning()) return;
   if (moonSwitch.side && time - moonSwitch.started < 0.4) return;
   const now = light.hour;
   const side = moonSwitch.side ? (moonSwitch.side === 'day' ? 'night' : 'day') : now >= 8 && now < 18.1 ? 'night' : 'day';
@@ -5419,6 +5437,7 @@ function clickMoon() {
 }
 
 function clockHour() {
+  if (yearRunning() && !reducedMotion.matches) return byHour(yearHours, yearDay());
   const real = settingHour();
   if (!moonSwitch.side) return real;
   const since = time - moonSwitch.started;
@@ -5427,6 +5446,93 @@ function clockHour() {
     return real;
   }
   return byHour(moonSwitch.path, since) % 24;
+}
+
+// ---- A year in half a minute. The lake asks lakeDate() what day it is. Usually that is today, but during the year the days
+// fly past: the seasons, the moon and the special days all follow by themselves.
+function yearRunning() {
+  return year.started >= 0 && time - year.started < yearSeconds;
+}
+
+// How much of the year has gone by, from 0 to 1. It starts slowly and settles down gently.
+function yearGone() {
+  const age = clamp(time - year.started, 0, yearSeconds);
+  const [start, stop] = [3, 5];
+  const speed = 1 / (yearSeconds - (start + stop) / 2);
+  const left = yearSeconds - age;
+  if (age < start) return speed * age * age / (2 * start);
+  if (left < stop) return 1 - speed * left * left / (2 * stop);
+  return speed * (age - start / 2);
+}
+
+function lakeDate() {
+  return yearRunning() ? new Date(year.from + yearGone() * year.length) : new Date();
+}
+
+// Dawn and sunset get the most time. The dead of night, when the house is dark, is left out.
+const yearHours = [[0, 5.72], [0.12, 5.75], [0.38, 9], [0.62, 15.2], [0.88, 18.4], [1, 24]];
+
+// Where we are in the day: 0 is midnight and 0.5 is noon.
+function yearDay() {
+  return (year.day + yearGone() * yearDays) % 1;
+}
+
+function startYear() {
+  if (yearRunning()) return;
+  const now = new Date();
+  // If the season was chosen in the settings, the year begins in the middle of that one.
+  const from = settings.season > 0 ? new Date(now.getFullYear(), settings.season * 3, 15) : now;
+  Object.assign(year, {
+    started: time, from: from.getTime(), length: new Date(from.getFullYear() + 1, from.getMonth(), from.getDate(), from.getHours(), from.getMinutes()) - from,
+    day: light.hour < 5.75 ? 0 : byHour(yearHours.map(([at, hour]) => [hour, at]), light.hour), before: { ...weather, at: time }, greeted: false, shook: '',
+  });
+  sendStarsHome();
+}
+
+// The weather of each month: [snow, rain, fog].
+const yearWeather = [[1, 0, 0], [0.6, 0, 0], [0, 0.2, 0.2], [0, 0.29, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0.1, 0], [0, 0, 0.35], [0, 0.29, 0.2], [1, 0, 0]];
+
+function updateYear(delta) {
+  const month = lakeDate().getMonth();
+  const { before } = year;
+  const ending = yearSeconds - (time - year.started) < 5;
+  const [snow, rain, fog] = ending ? [before.snow, before.rain, before.fog] : yearWeather[month];
+  const cover = ending ? before.cover : month === 11 || month < 2 ? 1 : 0;
+  for (const [kind, target] of [['snow', snow], ['rain', rain], ['fog', fog], ['cover', cover], ['storm', 0]]) {
+    weather[kind] += clamp(target - weather[kind], -delta / 1.8, delta / 1.8);
+  }
+  Object.assign(weather, { kind: before.kind, stormy: before.stormy, next: before.next + time - before.at });
+  year.clouds += delta * 13;
+  updateWardrobe();
+  // The blossom and the leaves come down all at once.
+  if (season.amount > 0.2 && season.amount < 0.9 && year.shook !== season.to && (season.to === 'summer' || season.to === 'winter')) {
+    year.shook = season.to;
+    treeShake.at = time;
+  }
+  // Happy new year.
+  if (month === 0 && !year.greeted && settings.specialDays !== 1 && !ending) {
+    year.greeted = true;
+    for (const [x, y] of [[150, 92], [222, 72], [318, 70], [404, 88]]) launchRocket(x, y, null, 0.9);
+  }
+}
+
+// How far the moon is from its usual place. It rises on the left and sets on the right, like the sun.
+function yearMoon() {
+  const age = time - year.started;
+  if (!yearRunning() || reducedMotion.matches) return [0, 0];
+  const swing = Math.min(guestPhase(age, 0.3, 2.6), 1 - guestPhase(age, yearSeconds - 4, yearSeconds - 0.4));
+  const night = (yearDay() + 0.5) % 1 - 0.5;
+  return [night * 230 * swing, (night / 0.3) ** 2 * 92 * swing].map(Math.round);
+}
+
+const monthNames = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+
+function drawYearName() {
+  if (!yearRunning()) return;
+  const age = time - year.started;
+  const now = lakeDate();
+  const text = yearSeconds - age < 2.6 ? 'TODAY' : `${monthNames[now.getMonth()]} ${now.getFullYear()}`;
+  drawSkyName(ctx, text, heavens.targets.blackHole.x, heavens.targets.blackHole.y + 27, '#ffe9c4', Math.min(1, age * 1.2, (yearSeconds - age) * 1.2));
 }
 
 // 0 follows the clock; the others hold one time of day.
@@ -5452,10 +5558,11 @@ function moonAngle(now) {
 const moonNow = { angle: 180, lit: 1, minute: -1, choice: -1 };
 
 function updateMoon() {
-  const minute = Math.floor(Date.now() / 60000);
+  const now = lakeDate().getTime();
+  const minute = Math.floor(now / 60000);
   if (minute === moonNow.minute && settings.moonShape === moonNow.choice) return;
   Object.assign(moonNow, { minute, choice: settings.moonShape });
-  moonNow.angle = settings.moonShape === 1 ? 180 : Math.round(moonAngle(Date.now()) / 3) * 3 % 360;
+  moonNow.angle = settings.moonShape === 1 ? 180 : Math.round(moonAngle(now) / 3) * 3 % 360;
   moonNow.lit = (1 - Math.cos(moonNow.angle * Math.PI / 180)) / 2;
 }
 
@@ -6567,7 +6674,7 @@ function drawClouds() {
   const show = time - cloudShow.started;
   ctx.globalAlpha = amount * (1 - 0.6 * clamp(Math.min(show, cloudShowSeconds - show), 0, 1));
   clouds.forEach((cloud, index) => {
-    const x = VIEW.left - 80 + (cloud.x + time * cloud.speed) % (VIEW.width + 160);
+    const x = VIEW.left - 80 + (cloud.x + (time + year.clouds) * cloud.speed) % (VIEW.width + 160);
     ctx.drawImage(cloudSheet.canvas, index % 3 * 160, Math.floor(index / 3) * 120, 160, 62, Math.round(x) - 80, cloud.y - 60, 160, 62);
   });
   ctx.globalAlpha = 1;
@@ -6701,6 +6808,10 @@ function nextWeather() {
 }
 
 function updateWeather(delta) {
+  if (yearRunning()) {
+    updateYear(delta);
+    return;
+  }
   if (showTonight() && settings.weather === 0) {
     Object.assign(weather, { kind: 'clear', next: time + 900, hurry: time + 60 });
   } else if (settings.weather > 0) {
@@ -7264,18 +7375,21 @@ const baseReeds = foreground.getContext('2d').getImageData(0, 0, WIDTH, HEIGHT).
 
 // Spring starts on the 1st of March, summer in June, autumn in September and winter in December.
 function updateSeason() {
-  const now = new Date();
-  const key = [settings.season, now.getMonth(), now.getDate()].join();
+  const now = lakeDate();
+  const racing = yearRunning();
+  const key = [racing, settings.season, now.getMonth(), now.getDate()].join();
   if (key === season.key) return;
   const before = [season.from, season.to, season.amount].join();
   season.key = key;
-  if (settings.season > 0) {
+  if (settings.season > 0 && !racing) {
     const chosen = seasonNames[settings.season - 1];
     Object.assign(season, { from: chosen, to: chosen, amount: 1 });
   } else {
     const index = Math.floor((now.getMonth() + 10) % 12 / 3);
     const day = (now.getMonth() + 1) % 3 * 30.4 + now.getDate();
     Object.assign(season, { from: seasonNames[(index + 3) % 4], to: seasonNames[index], amount: clamp(Math.round(day) / 22, 0, 1) });
+    // The land takes a moment to paint, so in a hurry it changes in eight steps.
+    if (racing) season.amount = Math.floor(season.amount * 8) / 8;
   }
   if (before !== [season.from, season.to, season.amount].join() || !light.key || !season.dressed) {
     season.dressed = true;
@@ -8568,7 +8682,7 @@ function starVisitAge() {
 }
 
 function callStars(kind) {
-  if (starVisit.kind) return;
+  if (starVisit.kind || yearRunning()) return;
   Object.assign(starVisit, { kind, started: time, leaving: Infinity, seated: false, splashes: 0 });
 }
 
@@ -9267,7 +9381,7 @@ function birthdayParts() {
 const festive = { key: '', lights: false, pumpkin: false, cake: false, candlesOut: -Infinity, startled: -Infinity };
 
 function updateFestive() {
-  const now = new Date();
+  const now = lakeDate();
   const [day, month] = [now.getDate(), now.getMonth() + 1];
   const key = [day, month, settings.specialDays, settings.birthday].join();
   if (key === festive.key) return;
@@ -9480,6 +9594,7 @@ function paint(delta) {
   drawCatPrey();
   wildlife.drawFireflies(ctx, time, delta, pointer);
   drawFallingStars();
+  drawYearName();
   drawReeds(time);
   drawEclipseShade();
   drawFallingWeather();

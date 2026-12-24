@@ -40,7 +40,7 @@ Rest the mouse on something in the sky to read its name. At night the observator
 
 | Click | What happens |
 | --- | --- |
-| Black hole | A star is pulled into a ribbon and falls in. The flash sends a wave through the whole scene: the moon bends, the mountains sway and the lake ripples |
+| Black hole | A star is pulled into a ribbon and falls in. The flash sends a wave through the whole scene: the moon bends, the mountains sway and the lake ripples. For a minute after that it is still hungry: [feed it a second star](#a-year-in-half-a-minute) |
 | Saturn | A wormhole opens. A small round ship comes through, swings around the black hole and flies home |
 | Blue planet | Somebody down there answers with a lantern, in Morse code: HI |
 | Galaxy | One of its stars explodes |
@@ -52,6 +52,12 @@ Rest the mouse on something in the sky to read its name. At night the observator
 A shooting star that passes too close to the black hole is bent, or swallowed.
 
 ![A star falls into the black hole, a star explodes in the galaxy, visitors come through the wormhole, and an eclipse](docs/secrets.png)
+
+### A year in half a minute
+
+Click the black hole, wait until the star has fallen in, and click it again. The second star makes time itself go faster: snow, blossom, green leaves, orange leaves and snow again, with the sun and the moon chasing each other across the sky. The name of the month is written under the black hole. After 34 seconds the lake is back on today.
+
+The light changes gently, one day and night for every two months. If your computer asks for reduced motion, only the seasons change and the light stays as it is.
 
 ### The constellations come down
 

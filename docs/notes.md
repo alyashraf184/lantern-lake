@@ -29,6 +29,7 @@ Small facts about the lake.
 - Ducks cross the lake by day.
 - The black hole is worked out once, when the page opens, by following rays of light around it.
 - Clicking the black hole feeds it a star.
+- A second star, within a minute, makes a whole year go by.
 - Clicking Saturn opens a wormhole.
 - Clicking the sun at dawn or sunset starts an eclipse.
 - The constellation on the left changes with the season.
