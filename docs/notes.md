@@ -34,4 +34,3 @@ Small facts about the lake.
 - The constellation on the left changes with the season.
 - The observatory points at whatever the mouse rests on at night.
 - A train crosses the stone bridge every few minutes.
-- The smaller mountain is a sleeping giant.

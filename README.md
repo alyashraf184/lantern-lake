@@ -40,7 +40,7 @@ Rest the mouse on something in the sky to read its name. At night the observator
 
 | Click | What happens |
 | --- | --- |
-| Black hole | A star is pulled into a ribbon and falls in. The flash sends a wave through the whole scene: the moon bends, the mountains sway, the lake ripples and the giant wakes up |
+| Black hole | A star is pulled into a ribbon and falls in. The flash sends a wave through the whole scene: the moon bends, the mountains sway and the lake ripples |
 | Saturn | A wormhole opens. A small round ship comes through, swings around the black hole and flies home |
 | Blue planet | Somebody down there answers with a lantern, in Morse code: HI |
 | Galaxy | One of its stars explodes |
@@ -51,7 +51,7 @@ Rest the mouse on something in the sky to read its name. At night the observator
 
 A shooting star that passes too close to the black hole is bent, or swallowed.
 
-![A star falls into the black hole, the giant wakes up, visitors come through the wormhole, and an eclipse](docs/secrets.png)
+![A star falls into the black hole, a star explodes in the galaxy, visitors come through the wormhole, and an eclipse](docs/secrets.png)
 
 ## The mountains
 
@@ -59,7 +59,6 @@ A shooting star that passes too close to the black hole is bent, or swallowed.
 - **The lantern path** below it, lit one lantern at a time in the evening. Sometimes somebody walks up with a light.
 - **The train** crosses the stone bridge every few minutes, and its windows shine on the lake. Click it and it whistles.
 - **The waterfall** on the left. Click it for a small rainbow.
-- **The sleeping giant.** The smaller mountain is not only a mountain. It opens its eyes now and then, or when you click it, and it watches your mouse.
 - **The weather up there:** wind blows snow off the summit, and mist lies in the valleys in the morning.
 
 ## What happens on the dock
