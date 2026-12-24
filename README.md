@@ -99,8 +99,10 @@ He changes pose every two and a half minutes, and walks, sits down and puts thin
 | Marshmallow | it catches fire and he blows it out |
 | Guitar | fish start jumping out of the water |
 | Reading | the story floats out of the book |
-| Laptop | he types fast until it finally works |
+| Laptop | he types fast until it finally works. Click **the laptop itself** and he turns it round: the lake is on the screen, and the camera dives in |
 | Napping | he wakes with a start, then nods off again |
+
+**The lake inside the laptop** has him in it, on the dock, with his laptop, and the lake is on that screen too. It never ends. The camera goes five lakes deep; click to stop at the next one. The laptop does not turn round while the study timer is running.
 
 Other things to click: everything in [the sky](#the-sky) and on [the mountains](#the-mountains), the **cabin door** (next pose), the **lantern** (study timer), the **cat**, the **boat** (he takes it out), the **tree**, the **rider** on the far shore, the animals and the lake.
 

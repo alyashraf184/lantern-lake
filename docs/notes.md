@@ -19,6 +19,8 @@ Small facts about the lake.
 - At night the telescope shows a constellation.
 - By day the telescope brings a hot-air balloon.
 - The marshmallow catches fire, and he blows it out.
+- The laptop's screen is 16 by 9 pixels, 22 times smaller than the whole picture.
+- Clicking the laptop dives into the lake on its screen.
 - He paints the lake as it looks at that moment.
 - The northern lights come on about one night in six.
 - The weather is random, and nothing is looked up online.

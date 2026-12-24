@@ -3566,7 +3566,7 @@ function guestSkyHead() {
 // The newer poses. Each scene describes him for one moment: ready runs from 0 (nothing in his hands) to 1
 // (settled), and while a click reaction plays, act names it and t is its age in seconds. The way into a pose
 // and the pose itself are the same drawing, so they always join up.
-const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, paint: 5.6, shoal: 8, wave: 2.8, yawn: 2.8 };
+const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, paint: 5.6, shoal: 8, wave: 2.8, yawn: 2.8, show: 1e9 }; // show lasts as long as the camera needs
 const guestSeat = { x: 310, y: 204, leftFoot: 225, rightFoot: 225 };
 const guestMarshmallow = { startedAt: 0 };
 
@@ -4126,6 +4126,7 @@ const guestScenes = {
   // Coding on the dock. Click: he types like mad, the build goes green, and both arms go up.
   laptop(ctx, time, ready, act, t) {
     const { rect } = guestBrush(ctx);
+    if (act === 'show') return showLaptop(ctx, time);
     const coding = act === 'code';
     const won = coding && t > 2.9 && t < 4.6;
     const far = guestFetchArm(ready, [[13, 3], [17, 8], [12, 11]]);
@@ -5386,6 +5387,8 @@ const starVisit = { kind: null, started: 0, leaving: Infinity, seated: false, sp
 const year = { started: -Infinity, from: 0, length: 0, day: 0, before: null, clouds: 0, greeted: false, shook: '' };
 const yearSeconds = 34;
 const yearDays = 6; // one day and one night for every two months, so that the light never changes in a hurry
+// The lake inside the laptop. depth is how many lakes deep the camera is, speed how fast it goes, and goal where it stops.
+const dive = { started: -Infinity, depth: 0, speed: 0, goal: 0, landed: null };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -7732,6 +7735,105 @@ function guestCurrentMove() {
   return guestMoving() ? guestMoveAt(guestRotation.moves, time - guestRotation.moveStarted) : null;
 }
 
+// ---- The lake inside the laptop. Click the lid: he turns the laptop round, the lake is on the screen, and the camera dives
+// in. The screen has exactly the shape of the whole picture, only 22 times smaller, so once it fills the view everything
+// is back where it started, and the dive can go on for ever.
+const diveZoom = 22;
+const diveScreen = { x: 288 - VIEW.left, y: 207 - VIEW.top, width: VIEW.width / diveZoom, height: VIEW.height / diveZoom };
+const diveFrame = document.createElement('canvas');
+diveFrame.width = VIEW.width;
+diveFrame.height = VIEW.height;
+
+function overLaptop(x, y) {
+  return guestPoses[guestRotation.index] === 'laptop' && !guestMoving() && study.stage !== 'focus' && x >= 288 && x < 305 && y >= 207 && y < 219;
+}
+
+function diving() {
+  return guest.action === 'show';
+}
+
+function startDive() {
+  if (guestMoving() || guest.throwing || guest.action) return;
+  Object.assign(guest, { action: 'show', actionStarted: time });
+  Object.assign(dive, { started: time, depth: 0, speed: 0, goal: reducedMotion.matches ? 0 : 5, landed: null });
+}
+
+// How long it takes to stop from this speed, counted in lakes.
+const diveBrake = 0.12;
+
+// A click while diving: stop at the next lake.
+function stopDive() {
+  if (dive.landed === null && dive.depth > 0) dive.goal = Math.min(dive.goal, Math.ceil(dive.depth + dive.speed ** 2 / (2 * diveBrake)));
+}
+
+// How far the laptop has been turned towards us, from 0 to 1.
+function laptopTurned() {
+  if (!diving()) return 0;
+  return guestPhase(time - dive.started, 0.25, 0.95) * (dive.landed === null ? 1 : 1 - guestPhase(time - dive.landed, 1.6, 2.3));
+}
+
+function updateDive(delta) {
+  if (!diving()) return;
+  if (dive.landed !== null) {
+    if (time - dive.landed > 2.5) guest.action = null;
+    return;
+  }
+  if (time - dive.started < 1.9) return;
+  dive.speed = Math.min(dive.speed + delta * diveBrake, 0.2, Math.sqrt(2 * diveBrake * Math.max(0, dive.goal - dive.depth)) + 0.004);
+  dive.depth += dive.speed * delta;
+  if (dive.depth >= dive.goal) Object.assign(dive, { depth: 0, landed: dive.goal ? time : time + 5 });
+}
+
+// He holds it up with both hands. While it turns we see it from the side.
+function showLaptop(ctx, time) {
+  const { rect } = guestBrush(ctx);
+  const turned = laptopTurned();
+  const proud = turned === 1;
+  const prop = () => {
+    const width = Math.max(3, Math.round(18 * Math.abs(turned * 2 - 1)));
+    const left = 318 - Math.floor(width / 2);
+    rect(left, 205, width, 11, '#1f202b');
+    if (turned > 0.5) {
+      if (width > 4) rect(left + 1, 206, width - 2, 9, '#14202e');
+      rect(left, 216, width, 3, '#1f202b');
+      for (let key = 1; key < width - 1; key++) rect(left + key, 216 + key % 2, 1, 1, '#6f7386');
+      return;
+    }
+    if (width > 4) {
+      rect(left + 1, 206, width - 2, 9, '#5b5f72');
+      rect(left + 1, 206, width - 2, 1, '#8a8ea3');
+    }
+    if (width > 12) rect(317, 209, 3, 3, '#a4e4ee');
+    rect(left, 216, width, 2, '#1f202b');
+  };
+  return {
+    ...guestSeat, near: [[1, 3], [-3, 8], [-1, 11]], far: [[13, 3], [18, 8], [17, 11]], prop, propLast: true,
+    look: 0, eyes: proud ? 'happy' : null, mouth: proud ? 'smile' : null, nod: 0,
+    glow: turned < 0.4 ? ['#8fdcea', 0.2, 'all'] : null,
+  };
+}
+
+// The whole picture is ready. Put it on the screen, put that on the screen in the picture on the screen, and move the camera.
+function drawDive() {
+  if (laptopTurned() < 1) return;
+  const copy = diveFrame.getContext('2d');
+  copy.globalCompositeOperation = 'copy';
+  copy.drawImage(canvas, 0, 0);
+  // The one point that stays in its place, however far the camera goes.
+  const still = [diveScreen.x, diveScreen.y].map((value) => value * diveZoom / (diveZoom - 1));
+  const near = diveZoom ** (dive.depth % 1);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.imageSmoothingQuality = 'high';
+  for (let scale = near; scale > 1 / diveZoom ** 2; scale /= diveZoom) {
+    if (scale === 1) continue;
+    ctx.imageSmoothingEnabled = scale < 0.97;
+    ctx.drawImage(diveFrame, still[0] * (1 - scale), still[1] * (1 - scale), VIEW.width * scale, VIEW.height * scale);
+  }
+  ctx.restore();
+}
+
 // Clicking him: a pebble skip when standing, a sip, a fish reeled in and caught, a song that makes fish jump,
 // a shooting star, a burning marshmallow, a story, a program that finally works, a fuss for the cat, a fright, or a constellation.
 function overDoor(x, y) {
@@ -7838,6 +7940,7 @@ function updateGuest(delta) {
     if (arrived === 'painting') newCanvas();
     if (random() < 0.4 && riderCanVisit()) startRiderVisit();
   }
+  updateDive(delta);
   updateBoat();
   updateCat();
   updateCatPlay();
@@ -9600,6 +9703,7 @@ function paint(delta) {
   drawFallingWeather();
   drawFlash();
   if (easel.wanted) lookForPainting();
+  drawDive();
 }
 
 function fit() {
@@ -9636,6 +9740,11 @@ function isSkyAt(x, y) {
 }
 
 canvas.addEventListener('pointermove', (event) => {
+  // In the middle of a dive nothing is where it seems to be.
+  if (diving()) {
+    if (preview) canvas.style.cursor = 'pointer';
+    return;
+  }
   movePointer(event);
   noticeWiggle();
   const { x, y } = pointer;
@@ -9658,6 +9767,10 @@ canvas.addEventListener('pointercancel', releasePointer);
 
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
+  if (diving()) {
+    stopDive();
+    return;
+  }
   movePointer(event);
   const { x, y } = pointer;
   if (overCat(x, y)) {
@@ -9668,6 +9781,9 @@ canvas.addEventListener('pointerdown', (event) => {
     toggleStudy();
   } else if (overFestive(x, y) && !overGuest(x, y)) {
     clickFestive();
+  } else if (overLaptop(x, y)) {
+    startDive();
+    releasePointer();
   } else if (overGuest(x, y)) {
     clickGuest();
   } else if (overRowan(x, y)) {
