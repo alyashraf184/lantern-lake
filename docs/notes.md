@@ -19,6 +19,8 @@ Small facts about the lake.
 - At night the telescope shows a constellation.
 - By day the telescope brings a hot-air balloon.
 - The marshmallow catches fire, and he blows it out.
+- Clicking the Z's while he naps shows his dream.
+- In his dreams it is always night, and the cat is as big as the mountains.
 - The laptop's screen is 16 by 9 pixels, 22 times smaller than the whole picture.
 - Clicking the laptop dives into the lake on its screen.
 - He paints the lake as it looks at that moment.

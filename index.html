@@ -3566,7 +3566,7 @@ function guestSkyHead() {
 // The newer poses. Each scene describes him for one moment: ready runs from 0 (nothing in his hands) to 1
 // (settled), and while a click reaction plays, act names it and t is its age in seconds. The way into a pose
 // and the pose itself are the same drawing, so they always join up.
-const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, paint: 5.6, shoal: 8, wave: 2.8, yawn: 2.8, show: 1e9 }; // show lasts as long as the camera needs
+const guestActLengths = { toast: 5.4, page: 4.6, code: 5.2, pet: 3.4, wake: 4, gaze: 7, paint: 5.6, shoal: 8, wave: 2.8, yawn: 2.8, show: 1e9, dream: 1e9 }; // the last two end by themselves
 const guestSeat = { x: 310, y: 204, leftFoot: 225, rightFoot: 225 };
 const guestMarshmallow = { startedAt: 0 };
 
@@ -5395,6 +5395,8 @@ const otherLake = {
   inside: false, kept: null, entered: 0, started: -Infinity, next: 260, amount: 0, grown: 0, holding: null, at: [0, 0],
   pictured: -Infinity, wanted: false, flipped: -Infinity, mirrored: false,
 };
+// What he dreams while he naps on the dock. weather is what it was like when he fell asleep.
+const dream = { on: false, started: -Infinity, ended: -Infinity, weather: null };
 const riderVisit = { started: null, leaving: null, stay: 80, tipped: -Infinity };
 const light = { hour: 23, from: 'night', to: 'night', mix: 0, night: 1, dawn: 0, day: 0, sunset: 0, windows: 1, lantern: 1, key: '' };
 
@@ -5446,6 +5448,7 @@ function clickMoon() {
 }
 
 function clockHour() {
+  if (dream.on) return 23; // it is always night in his dreams
   return otherLake.inside && !yearRunning() ? (ownHour() + 12) % 24 : ownHour();
 }
 
@@ -5493,7 +5496,7 @@ function yearDay() {
 }
 
 function startYear() {
-  if (yearRunning()) return;
+  if (yearRunning() || dream.on) return;
   const now = lakeDate();
   // If the season was chosen in the settings, the year begins in the middle of that one.
   const from = settings.season > 0 ? new Date(now.getFullYear(), (settings.season + (otherLake.inside ? 2 : 0)) * 3, 15) : now;
@@ -6827,6 +6830,7 @@ function updateWeather(delta) {
     updateYear(delta);
     return;
   }
+  if (dream.on) return; // no weather in his dreams
   if (showTonight() && settings.weather === 0) {
     Object.assign(weather, { kind: 'clear', next: time + 900, hurry: time + 60 });
   } else if (settings.weather > 0) {
@@ -7953,6 +7957,7 @@ function updateGuest(delta) {
     if (random() < 0.4 && riderCanVisit()) startRiderVisit();
   }
   updateDive(delta);
+  updateDream();
   updateBoat();
   updateCat();
   updateCatPlay();
@@ -8354,6 +8359,7 @@ function trainFront() {
 }
 
 function drawTrain() {
+  if (dream.on) return; // it has other plans
   if (train.started === null) {
     if (time < train.next) return;
     train.started = time;
@@ -9446,7 +9452,7 @@ function letGoOfWater() {
 
 function updateOtherLake(delta) {
   if (otherLakeBusy()) return;
-  const calm = weather.rain + weather.snow + weather.fog < 0.3 && !yearRunning() && !diving();
+  const calm = weather.rain + weather.snow + weather.fog < 0.3 && !yearRunning() && !diving() && !dream.on;
   if (time > otherLake.next) {
     if (calm) otherLake.started = time;
     Object.assign(otherLake, { next: time + (calm ? 480 + random() * 300 : 60) });
@@ -9575,6 +9581,361 @@ function drawOtherSide() {
   turnWorld();
   releasePointer();
   fit();
+}
+
+// ---- His dreams. Click the Z's while he sleeps: fish swim between the planets, the train leaves its bridge to fly round
+// Saturn, he rows across the sky, and the cat is as big as the mountains. Click anywhere to wake him.
+const dreamSeconds = 50;
+const dreamBefore = canvasOfView();
+
+function overSnore(x, y) {
+  return guestPoses[guestRotation.index] === 'nap' && !guestMoving() && !guest.action && x >= 301 && x < 324 && y >= 170 && y < 199;
+}
+
+function keepForDream() {
+  const copy = dreamBefore.getContext('2d');
+  copy.globalCompositeOperation = 'copy';
+  // Over at the other lake the finished picture is mirrored, and this one goes underneath that.
+  copy.setTransform(otherLake.inside ? -1 : 1, 0, 0, 1, otherLake.inside ? VIEW.width : 0, 0);
+  copy.drawImage(canvas, 0, 0);
+}
+
+function startDream() {
+  if (dream.on || yearRunning() || time - dream.ended < 2) return;
+  keepForDream();
+  Object.assign(dream, { on: true, started: time, weather: { ...weather, at: time } });
+  Object.assign(weather, { kind: 'clear', rain: 0, fog: 0, snow: 0, cover: 0, stormy: false, storm: 0 });
+  Object.assign(guest, { action: 'dream', actionStarted: time });
+  releasePointer();
+}
+
+// He wakes with a start, and everything is back in its place.
+function wakeFromDream() {
+  if (!dream.on || time - dream.started < 1) return;
+  keepForDream();
+  const { at, ...before } = dream.weather;
+  Object.assign(weather, before, { next: before.next + time - at });
+  Object.assign(dream, { on: false, ended: time });
+  Object.assign(guest, { action: 'wake', actionStarted: time });
+}
+
+function updateDream() {
+  if (!dream.on) return;
+  if (time - dream.started > dreamSeconds) wakeFromDream();
+}
+
+// A big fish. Its spine bends like a wave from the head to the tail, and it is as thick as the wave is far from both ends.
+function drawDreamFish(x, y, long, way, [back, side, belly, spots], seed, alpha) {
+  if (x < VIEW.left - long || x > VIEW.right + long) return;
+  const painter = spirit.getContext('2d');
+  painter.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
+  painter.globalCompositeOperation = 'source-over';
+  painter.globalAlpha = 1;
+  painter.clearRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  const { stroke } = guestBrush(painter);
+  const beat = time * 2.4 + seed;
+  const spine = (s) => [x + way * (0.5 - s) * long, y + Math.sin(beat - s * 4.2) * long * 0.075 * (0.15 + s)];
+  const thick = (s) => long * 0.155 * Math.sin(Math.PI * clamp(0.13 + s * 0.8, 0, 1)) ** 0.75;
+  const root = spine(0.97);
+  const sweep = Math.sin(beat - 4.6) * long * 0.09;
+  // The tail and the fins are thin, like silk.
+  const silk = (from, tips, color, width) => tips.forEach(([dx, dy]) => stroke([from, [from[0] + dx * 0.55, from[1] + dy * 0.4], [from[0] + dx, from[1] + dy]], width, color));
+  for (const [grow, color] of [[2, '#1f1a4a'], [0, side]]) {
+    silk(root, [-0.17, -0.13, -0.09, -0.045, 0, 0.045, 0.09, 0.13, 0.17].map((spread) => [-way * long * (0.24 - Math.abs(spread) * 0.3), spread * long + sweep]), color, 2 + grow);
+    silk(spine(0.38), [0.1, 0.16, 0.22].map((far) => [-way * long * far, -long * 0.2 + far * long * 0.2]), color, 2 + grow);
+    silk(spine(0.3), [0.08, 0.13, 0.17].map((far) => [-way * long * far, long * (0.24 - far * 0.35) + Math.sin(beat * 0.8) * 2]), color, 2 + grow);
+    for (let s = 0; s <= 1; s += 0.025) drawEllipsePixels(painter, ...spine(s), thick(s) + grow / 2, thick(s) + grow / 2, color);
+  }
+  painter.globalCompositeOperation = 'source-atop';
+  for (let s = 0; s <= 1; s += 0.025) {
+    const [px, py] = spine(s);
+    drawEllipsePixels(painter, px, py - thick(s) * 0.72, thick(s) * 0.8, thick(s) * 0.42, back);
+    drawEllipsePixels(painter, px, py + thick(s) * 0.75, thick(s) * 0.8, thick(s) * 0.4, belly);
+  }
+  for (let i = 0; i < 5; i++) {
+    const s = 0.16 + i * 0.17 + spotNoise(i, seed) * 0.05;
+    const [px, py] = spine(s);
+    drawEllipsePixels(painter, px, py - thick(s) * (0.55 - spotNoise(i, seed + 3) * 0.5), long * 0.05 + spotNoise(i, seed + 6) * long * 0.04, thick(s) * 0.45, spots);
+  }
+  painter.fillStyle = '#ffffff';
+  for (let i = 0; i < 26; i++) {
+    const s = 0.2 + spotNoise(i, seed + 9) * 0.72;
+    const [px, py] = spine(s);
+    painter.globalAlpha = 0.6 * Math.sin(time * 1.7 + i * 2.2) ** 4;
+    painter.fillRect(Math.round(px), Math.round(py + (spotNoise(i, seed + 12) - 0.5) * thick(s) * 1.7), 1, 1);
+  }
+  painter.globalAlpha = 1;
+  const [ex, ey] = spine(0.1);
+  const size = long > 50 ? 3 : 2;
+  painter.fillStyle = '#fff8e6';
+  painter.fillRect(Math.round(ex), Math.round(ey) - 2, size, size);
+  painter.fillStyle = '#1a1638';
+  painter.fillRect(Math.round(ex) + (way > 0 ? 1 : 0), Math.round(ey) - 1, size - 1, size - 1);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(spirit, VIEW.left, VIEW.top);
+  ctx.globalAlpha = 1;
+}
+
+// Behind the mountains: three big fish, and a ring of small ones round the moon.
+function drawDreamSky() {
+  if (!dream.on) return;
+  const t = time - dream.started;
+  drawDreamFish(500 - t * 11, 79 + Math.sin(t * 0.5) * 7, 62, -1, ['#ff8a4c', '#ffb27c', '#fff1dc', '#ffffff'], 1.3, 0.95);
+  drawDreamFish(60 + (t - 6) * 10, 100 + Math.sin(t * 0.42 + 1) * 6, 46, 1, ['#3f9fc4', '#6fd0d8', '#d8fff0', '#2a6fa8'], 4.1, 0.95);
+  drawDreamFish(70 + (t - 22) * 12.5, 74 + Math.sin(t * 0.55 + 2) * 5, 54, 1, ['#b77bf0', '#d9a6ff', '#ffe6fb', '#ff9fd6'], 7.7, 0.95);
+  const { x, y } = heavens.targets.moon;
+  for (let i = 0; i < 13; i++) {
+    const angle = t * 0.7 + i / 13 * Math.PI * 2 + Math.sin(i * 5) * 0.12;
+    const [px, py] = [x + Math.cos(angle) * (27 + i % 3 * 3), y + Math.sin(angle) * (22 + i % 3 * 2)].map(Math.round);
+    const way = Math.sin(angle) > 0 ? 1 : -1;
+    ctx.globalAlpha = Math.min(1, t / 2);
+    ctx.fillStyle = i % 2 ? '#ffd98a' : '#ffb35c';
+    ctx.fillRect(px - 1, py, 4, 2);
+    ctx.fillRect(px + (way > 0 ? -3 : 4), py + (Math.floor(time * 6 + i) % 2), 1, 2);
+    ctx.fillStyle = '#2a1c3c';
+    ctx.fillRect(px + (way > 0 ? 2 : -1), py, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The way of the train: along the bridge, up past the moon, twice round Saturn and off to the stars. One point per pixel,
+// so that all the cars keep their distance. The third number is how big the train is there.
+const dreamTrack = (() => {
+  const { x, y } = heavens.targets.ringedPlanet;
+  const loops = Array.from({ length: 25 }, (_, i) => {
+    const angle = Math.PI * 0.9 - i / 24 * Math.PI * 4.35;
+    return [x + Math.cos(angle) * 37, y + 1 - Math.sin(angle) * -16, 0.78 + Math.sin(angle) * 0.24];
+  });
+  const stops = [[60, 163, 1], [100, 163, 1], [140, 163, 1], [168, 156, 1], [186, 136, 1], [206, 114, 1], [236, 97, 1], [264, 96, 0.95], ...loops, [396, 92, 0.9], [440, 74, 0.8], [500, 50, 0.7]];
+  const track = [stops[0]];
+  for (let i = 1; i <= 6000; i++) {
+    const point = alongCurve(stops, i / 6000);
+    if (Math.hypot(point[0] - track[track.length - 1][0], point[1] - track[track.length - 1][1]) >= 1) track.push(point);
+  }
+  return track;
+})();
+
+function drawDreamTrain(t) {
+  const front = (t - 2) * 24;
+  for (let part = 5; part >= 0; part--) {
+    const at = Math.round(front - part * 12.5 * (dreamTrack[clamp(Math.round(front), 0, dreamTrack.length - 1)][2]));
+    if (at < 4 || at > dreamTrack.length - 5) continue;
+    const [x, y, size] = dreamTrack[at];
+    const [ax, ay] = dreamTrack[at - 4];
+    const [bx, by] = dreamTrack[at + 4];
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.rotate(Math.atan2(by - ay, bx - ax));
+    // Upside down would not do for the passengers.
+    ctx.scale(size, bx < ax ? -size : size);
+    const rect = (color, left, top, width, height) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(left, top, width, height);
+    };
+    if (part === 0) {
+      rect('#1b1838', -8, -5, 16, 8);
+      rect('#4a4868', -2, -4, 9, 3);
+      rect('#7a3a58', -7, -7, 5, 8);
+      rect('#2c2744', -8, -8, 7, 1);
+      rect('#ffd98a', -6, -5, 3, 3);
+      rect('#1b1838', 4, -8, 2, 4);
+      rect('#d9a468', 0, -5, 2, 1);
+      rect('#fff2c0', 8, -3, 1, 3);
+    } else {
+      rect('#1b1838', -6, -5, 12, 8);
+      rect(part % 2 ? '#8a3f5c' : '#6a4a9a', -5, -4, 10, 5);
+      rect('#3a3460', -6, -6, 12, 1);
+      for (const window of [-4, -1, 2]) rect('#ffd98a', window, -3, 2, 2);
+      rect('#d9a468', -5, 1, 10, 1);
+    }
+    ctx.restore();
+  }
+  // Its steam is made of stars.
+  for (let i = 0; i < 26; i++) {
+    const age = (time * 0.42 + i / 26) % 1;
+    const at = Math.round(front - 4 - age * 62);
+    if (at < 0 || at >= dreamTrack.length) continue;
+    const [x, y] = dreamTrack[at];
+    heavens.starCross(ctx, x + Math.sin(i * 3.1) * 3, y - 9 - age * 8 + Math.cos(i * 1.9) * 2, ['#fff3cf', '#c9d6ff', '#ffd0ee'][i % 3], i % 4 === 0 ? 1 : 0, (1 - age) * 0.8);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The cat sits on the far shore, with its head among the peaks. It watches the train, and bats at it when it comes by.
+function drawDreamCat(t) {
+  const front = dreamTrack[clamp(Math.round((t - 2) * 24), 0, dreamTrack.length - 1)];
+  const rower = dreamBoatAt(t);
+  const prey = t < 27 ? front : rower || [heavens.targets.moon.x, heavens.targets.moon.y];
+  const [x, ground] = [226, 185];
+  const ink = otherLake.inside ? otherInks.cat : null;
+  const tone = Object.fromEntries(Object.entries(catArt.palette).map(([key, color]) => [key, ink?.get(color) || color]));
+  const breath = Math.sin(time * 1.3) * 0.8;
+  const lean = clamp((prey[0] - x) / 70, -1, 1);
+  const [hx, hy] = [x + lean * 4, ground - 52 - breath];
+  const near = Math.hypot(prey[0] - hx, prey[1] - hy) < 58;
+  const bat = near ? 0.55 + 0.45 * Math.sin(time * 5) : 0;
+  const painter = spirit.getContext('2d');
+  painter.setTransform(1, 0, 0, 1, -VIEW.left, -VIEW.top);
+  painter.globalCompositeOperation = 'source-over';
+  painter.globalAlpha = 1;
+  painter.clearRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  const both = (parts, color) => {
+    drawParts(painter, parts, 1, tone.o);
+    drawParts(painter, parts, 0, color);
+  };
+  const swish = Math.sin(time * 1.1) * 5;
+  const ear = (side) => {
+    for (let row = 0; row < 13; row++) {
+      const wide = 1 + row * 0.95;
+      const left = hx + side * (13 - row * 0.12) - wide / 2 + side * (row < 6 ? 1 : 0);
+      painter.fillStyle = tone.o;
+      painter.fillRect(Math.round(left) - 1, Math.round(hy - 25 + row), Math.round(wide) + 2, 1);
+      if (row < 1) continue;
+      painter.fillStyle = tone.G;
+      painter.fillRect(Math.round(left), Math.round(hy - 25 + row), Math.round(wide), 1);
+      if (row < 4) continue;
+      painter.fillStyle = tone.p;
+      painter.fillRect(Math.round(left + wide * 0.28), Math.round(hy - 25 + row), Math.max(1, Math.round(wide * 0.45)), 1);
+    }
+  };
+  both([[[[x - 16, ground - 7], [x - 34, ground - 6], [x - 42, ground - 16], [x - 38 + swish * 0.4, ground - 30], [x - 43 + swish, ground - 41]], 7]], tone.G);
+  drawParts(painter, [[[[x - 39.5 + swish * 0.7, ground - 35], [x - 43 + swish, ground - 41]], 7]], 0, tone.W);
+  both([[x, ground - 20 - breath * 0.5, 21, 21]], tone.G);
+  drawParts(painter, [[x + lean * 2, ground - 19, 11, 17]], 0, tone.W);
+  // The faint stripes on its back and sides.
+  for (const [dx, dy, wide] of [[-18, 27, 6], [-20, 21, 7], [-19, 15, 6], [13, 27, 6], [14, 21, 7], [14, 15, 6]]) drawParts(painter, [[[[x + dx, ground - dy], [x + dx + wide, ground - dy + 2]], 2]], 0, tone.k);
+  both([[x - 9, ground - 3, 8, 4], [x + 9, ground - 3, 8, 4]], tone.W);
+  // The paw that goes after the train.
+  const side = lean >= 0 ? 1 : -1;
+  if (bat > 0) {
+    const shoulder = [x + side * 13, ground - 32];
+    const paw = [mix(shoulder[0] + side * 6, prey[0] - side * 9, bat * 0.8), mix(shoulder[1] - 4, prey[1] + 10, bat * 0.8)];
+    both([[[shoulder, [(shoulder[0] + paw[0]) / 2 + side * 6, (shoulder[1] + paw[1]) / 2 + 4], paw], 7]], tone.G);
+    both([[...paw, 5, 5]], tone.W);
+    drawParts(painter, [[[shoulder, [shoulder[0] + side * 3, shoulder[1] - 3]], 7]], 0, tone.G);
+  }
+  ear(-1);
+  ear(1);
+  both([[hx, hy, 19, 15]], tone.G);
+  for (const [dx, dy, tall] of [[-5, -14, 6], [0, -15, 8], [5, -14, 6]]) drawParts(painter, [[[[hx + dx, hy + dy + 1], [hx + dx * 0.8, hy + dy + tall]], 2]], 0, tone.k);
+  drawParts(painter, [[hx - 5 + lean, hy + 7, 7, 6], [hx + 5 + lean, hy + 7, 7, 6]], 0, tone.W);
+  const blink = (time + 1) % 5.2 > 4.9;
+  const [lx, ly] = [clamp((prey[0] - hx) / 22, -1.6, 1.6), clamp((prey[1] - hy) / 22, -1.6, 1)];
+  for (const eye of [-8, 8]) {
+    const [ex, ey] = [hx + eye + lean * 1.5, hy - 1];
+    if (blink) {
+      drawParts(painter, [[[[ex - 3, ey + 1], [ex + 3, ey + 1]], 1]], 0, tone.o);
+      continue;
+    }
+    drawParts(painter, [[ex, ey, 4.4, 5]], 0, tone.o);
+    drawParts(painter, [[ex, ey, 3.4, 4]], 0, tone.B);
+    drawParts(painter, [[ex + lx, ey + ly, 2, 3]], 0, '#10142c');
+    painter.fillStyle = '#ffffff';
+    painter.fillRect(Math.round(ex - 2 + lx), Math.round(ey - 3), 2, 2);
+  }
+  painter.fillStyle = tone.p;
+  painter.fillRect(Math.round(hx - 1 + lean * 1.5), Math.round(hy + 4), 3, 2);
+  painter.fillStyle = tone.o;
+  painter.fillRect(Math.round(hx + lean * 1.5), Math.round(hy + 6), 1, 2);
+  for (const [dx, dy] of [[-1, 8], [-2, 9], [-3, 8], [1, 8], [2, 9], [3, 8]]) painter.fillRect(Math.round(hx + dx + lean * 1.5), Math.round(hy + dy), 1, 1);
+  painter.globalAlpha = 0.7;
+  for (const whisker of [-1, 1]) for (const dy of [4, 7]) drawParts(painter, [[[[hx + whisker * 14, hy + dy], [hx + whisker * 25, hy + dy - 2 + (dy - 4)]], 1]], 0, tone.L);
+  painter.globalAlpha = 1;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(spirit, VIEW.left, VIEW.top);
+}
+
+// He rows across the sky himself, while he sleeps on the dock.
+function dreamBoatAt(t) {
+  const way = (t - 15) / 32;
+  if (way <= 0 || way >= 1) return null;
+  return alongCurve([[150, 238], [146, 214], [150, 178], [176, 140], [226, 116], [286, 108], [342, 92], [404, 78], [490, 60]], way);
+}
+
+function drawDreamBoat(t) {
+  const place = dreamBoatAt(t);
+  if (!place) return;
+  const [before, crown] = [{ ...boat }, { ...guestCrown }];
+  boat.drift = 0;
+  ctx.save();
+  // The scene of the rowing boat, moved to where he is now. There, the boat lies at 232, 227.
+  ctx.translate(Math.round(place[0]) - 232, Math.round(place[1]) - 227);
+  const since = guestRotation.since;
+  guestRotation.since = time;
+  drawGuestScene(ctx, time, 'boat', 0.999, null, 0, 0);
+  guestRotation.since = since;
+  ctx.restore();
+  Object.assign(boat, before);
+  Object.assign(guestCrown, crown);
+  // Drops of light fall from his oars.
+  for (let i = 0; i < 16; i++) {
+    const age = (time * 0.5 + i / 16) % 1;
+    ctx.globalAlpha = (1 - age) * 0.8;
+    ctx.fillStyle = i % 2 ? '#cfe6ff' : '#ffe9c4';
+    ctx.fillRect(Math.round(place[0] + (i % 2 ? 24 : -24) + Math.sin(i * 7) * 3), Math.round(place[1] + 3 + age * 24), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawDreamLand() {
+  if (!dream.on) return;
+  const t = time - dream.started;
+  drawDreamCat(t);
+  drawDreamTrain(t);
+}
+
+// In front of everything: he in his boat, bubbles that rise from the lake, and the soft edge of a dream.
+function drawDreamFront() {
+  if (!dream.on) return;
+  const t = time - dream.started;
+  inOwnColors('person', () => drawDreamBoat(t));
+  for (let i = 0; i < 30; i++) {
+    const [speed, seed] = [0.035 + spotNoise(i, 51) * 0.04, spotNoise(i, 52)];
+    const age = (time * speed + seed) % 1;
+    const [x, y] = [VIEW.left + spotNoise(i, 53) * VIEW.width + Math.sin(time * 0.9 + i) * 4, mix(VIEW.bottom, VIEW.top + 6, age)];
+    const size = 1 + i % 3;
+    ctx.globalAlpha = clamp(Math.min(age * 6, (1 - age) * 6), 0, 1) * 0.55 * Math.min(1, t / 3);
+    ctx.fillStyle = ['#bfe4ff', '#e6c8ff', '#fff0c8'][i % 3];
+    for (let a = 0; a < 16; a++) ctx.fillRect(Math.round(x + Math.cos(a / 16 * Math.PI * 2) * size), Math.round(y + Math.sin(a / 16 * Math.PI * 2) * size), 1, 1);
+    ctx.fillStyle = '#ffffff';
+    if (size > 1) ctx.fillRect(Math.round(x - size * 0.4), Math.round(y - size * 0.5), 1, 1);
+  }
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = '#8a5cff';
+  ctx.fillRect(VIEW.left, VIEW.top, VIEW.width, VIEW.height);
+  ctx.globalAlpha = 0.8;
+  const puffs = [];
+  for (let i = 0; i < 58; i++) {
+    const along = i / 58 * 2 * (VIEW.width + VIEW.height);
+    const [w, h] = [VIEW.width, VIEW.height];
+    const [px, py] = along < w ? [along, 0] : along < w + h ? [w, along - w] : along < 2 * w + h ? [2 * w + h - along, h] : [0, 2 * (w + h) - along];
+    puffs.push([px + Math.sin(time * 0.4 + i * 2.1) * 2, py + Math.cos(time * 0.33 + i * 1.7) * 2, 5 + spotNoise(i, 60) * 6]);
+  }
+  drawPuffs(ctx, puffs, VIEW.left, VIEW.top, ['#c9b8f2', '#9a88d6', '#6a5cae']);
+  ctx.globalAlpha = 1;
+}
+
+// Falling asleep and waking up: the picture ripples, and the one before it fades away.
+function drawDreamEdge() {
+  const age = Math.min(time - dream.started, dream.on ? Infinity : time - dream.ended);
+  if (age > 3 || age < 0) return;
+  const swell = reducedMotion.matches ? 0 : (1 - guestPhase(age, 0.4, 2.8)) * Math.min(1, age * 2.5);
+  const copy = diveFrame.getContext('2d');
+  copy.globalCompositeOperation = 'copy';
+  copy.drawImage(canvas, 0, 0);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [picture, alpha] of [[diveFrame, 1], [dreamBefore, 1 - guestPhase(age, 0.2, 2.2)]]) {
+    if (alpha <= 0) continue;
+    ctx.globalAlpha = alpha;
+    for (let y = 0; y < VIEW.height; y++) {
+      const shift = Math.round(Math.sin(y * 0.09 + time * 3.2) * 9 * swell);
+      ctx.drawImage(picture, 0, y, VIEW.width, 1, shift, y, VIEW.width, 1);
+      // The gap at the edge is filled from the other side of it.
+      if (shift) ctx.drawImage(picture, shift > 0 ? 0 : VIEW.width - 1, y, 1, 1, shift > 0 ? 0 : VIEW.width + shift, y, Math.abs(shift), 1);
+    }
+  }
+  ctx.restore();
 }
 
 // ---- The rider's visit. He rides round behind the house, comes out of the front door and sits by the fire for a while.
@@ -9931,8 +10292,10 @@ function paint(delta) {
   drawGreatMeteor();
   drawFireworks();
   if (guest.action === 'gaze' && starsAreOut()) drawConstellation(ctx, guest.shape, time - guest.actionStarted);
+  drawDreamSky();
   drawMountains();
   drawMountainLife(delta);
+  drawDreamLand();
   drawWater(time);
   drawMountainLightsOnLake();
   drawRainbowOnLake();
@@ -9976,6 +10339,8 @@ function paint(delta) {
   drawFallingWeather();
   drawFlash();
   if (easel.wanted) lookForPainting();
+  drawDreamFront();
+  drawDreamEdge();
   drawDive();
   drawOtherSide();
 }
@@ -10017,8 +10382,8 @@ function isSkyAt(x, y) {
 
 canvas.addEventListener('pointermove', (event) => {
   // In the middle of a dive nothing is where it seems to be.
-  if (diving() || otherLakeBusy()) {
-    if (preview) canvas.style.cursor = diving() ? 'pointer' : '';
+  if (diving() || dream.on || otherLakeBusy()) {
+    if (preview) canvas.style.cursor = otherLakeBusy() ? '' : 'pointer';
     return;
   }
   movePointer(event);
@@ -10028,7 +10393,7 @@ canvas.addEventListener('pointermove', (event) => {
   const { x, y } = pointer;
   const onGuest = overGuest(x, y);
   const onRider = rider.hit(x, y);
-  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
+  if (preview) canvas.style.cursor = onGuest || overCat(x, y) || overDoor(x, y) || onRider || overTree(x, y) || overMooredBoat(x, y) || overOwl(x, y) || overRowan(x, y) || overFestive(x, y) || overLantern(x, y) || overDucks(x, y) || overDeer(x, y) || overStarVisitor(x, y) || overSnore(x, y) || (!maskAlpha(landMask, x, y) && mountainThingAt(x, y)) || (isSkyAt(x, y) && (heavens.targetAt(x, y, time) || overSun(x, y))) ? 'pointer' : '';
   if ((event.buttons & 1) && !onGuest && !onRider && isWaterAt(x, y) && time - pointer.lastDrag > 0.17) {
     addRipple(x, y);
     wildlife.splash(x, y, time);
@@ -10053,6 +10418,10 @@ canvas.addEventListener('pointerdown', (event) => {
     stopDive();
     return;
   }
+  if (dream.on) {
+    wakeFromDream();
+    return;
+  }
   if (otherLakeBusy()) return;
   movePointer(event);
   const { x, y } = pointer;
@@ -10064,6 +10433,8 @@ canvas.addEventListener('pointerdown', (event) => {
     toggleStudy();
   } else if (overFestive(x, y) && !overGuest(x, y)) {
     clickFestive();
+  } else if (overSnore(x, y)) {
+    startDream();
   } else if (overLaptop(x, y)) {
     startDive();
     releasePointer();
