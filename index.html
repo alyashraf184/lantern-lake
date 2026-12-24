@@ -7046,7 +7046,8 @@ function drawOvercast() {
     ];
     for (const puffs of overcastBanks) drawPuffs(painter, puffs, 0, 0, colors);
   }
-  const drift = time * 2 % WIDTH;
+  // Whole pixels only: halfway between two of them, the sky shines through where the two copies meet.
+  const drift = Math.floor(time * 2 % WIDTH);
   ctx.globalAlpha = amount;
   ctx.drawImage(overcast.canvas, drift, 0);
   ctx.drawImage(overcast.canvas, drift - WIDTH, 0);
